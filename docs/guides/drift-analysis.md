@@ -59,6 +59,16 @@ medium описана в [отчёте](../quality/2026-10-08-visual-drift-repai
    передаётся в окружение раннера. Убедись, что serve поднят на v2.
 3. Прямые чтение/изменение БД агентом запрещены правилами проекта. Примеры
    ручного SQL ниже предназначены оператору; агент использует штатный pipeline.
+4. **Пароль serve — предусловие релиза.** Юнит `opencode-serve.service` не
+   экспортирует `OPENCODE_PASSWORD`; раннер берёт его из `backend/.env`. Если
+   переменной нет, health-проба `/api/session` получает 401, и релиз пишет
+   `DRIFT_BACKEND=opencode, но opencode serve недоступен` — дрифт остаётся
+   pending, а БД при этом промоутится. Лечение: взять актуальный пароль из
+   журнала юнита (`journalctl -u opencode-serve -o cat | grep 'server password'`),
+   положить в `backend/.env` и перезапустить цикл
+   `backend/.venv/bin/python backend/run_drift_service.py --scope visual`.
+   `~/.config/opencode/service.json` может содержать устаревший пароль — сверяй
+   с журналом, а не с ним.
 
 ---
 
