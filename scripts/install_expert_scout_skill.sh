@@ -47,12 +47,13 @@ if [[ $# -lt 1 || -z "${1// }" ]]; then
   exit 2
 fi
 
-REMOTE="${EXPERT_SCOUT_REMOTE:-ubuntu@82.70.251.73}"
-REPO="${EXPERT_SCOUT_REPO:-/home/ubuntu/apps/experts-panel/dev}"
+REMOTE="${EXPERT_SCOUT_REMOTE:-root@77.67.1.92}"
+REPO="${EXPERT_SCOUT_REPO:-/srv/bh/Experts_panel}"
 
 Q=$(printf '%s' "$*" | base64 | tr -d '\n')
 
-exec ssh -o BatchMode=yes -o ConnectTimeout=10 \
+exec ssh -i "$HOME/.ssh/id_ed25519" -o IdentitiesOnly=yes \
+  -o BatchMode=yes -o ConnectTimeout=10 \
   -o ServerAliveInterval=30 -o ServerAliveCountMax=10 \
   "$REMOTE" \
   "cd '$REPO' && EXPERT_SCOUT_TIMEOUT='${EXPERT_SCOUT_TIMEOUT:-900}' ./scripts/expert_scout.sh \"\$(printf '%s' '$Q' | base64 -d)\""

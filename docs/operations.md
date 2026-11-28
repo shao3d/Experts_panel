@@ -1,10 +1,19 @@
 # Experts Panel operations
 
 Status: Active
-Last updated: 2026-10-18
+Last updated: 2026-10-18; host state noted: 2026-11-28
 
-Актуальная операторская схема для ИИ-агента. Все команды разработки и
-maintenance выполняются из VM checkout `/home/ubuntu/apps/experts-panel/dev`.
+> **Состояние на 2026-11-28.** Панель нигде не развёрнута. `oracle-work`
+> терминирован OCI 28 октября, `82.70.251.73` мёртв, а
+> `expa.beyondhorizon.dev` всё ещё указывает на него. Корпус и инструменты
+> перенесены на `aspire` (`/srv/bh/Experts_panel`), но production checkout,
+> сервис `panel`, `/health` и Docker на `aspire` отсутствуют. Инструкции ниже
+> описывают прежнюю схему деплоя и станут выполнимыми только после решения
+> владельца о новом хосте. Решение на 2026-11-28: панель пока не разворачиваем.
+
+Актуальная операторская схема для ИИ-агента. Исторически все команды
+разработки и maintenance выполнялись из VM checkout
+`/home/ubuntu/apps/experts-panel/dev`; этот хост терминирован (см. баннер выше).
 Production checkout `app` вручную не редактируется.
 
 ## Code release: `выкатывай`

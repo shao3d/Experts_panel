@@ -12,6 +12,10 @@
 #   cd ~/apps/experts-panel/dev
 #   ./scripts/deploy_video.sh path/to/video.json
 #
+# 2026-11-28: that VM was terminated and the panel is not deployed anywhere.
+# Keep this script as the historical production procedure; do not expect it to
+# run until an owner decision provisions a new production host.
+#
 # What it does:
 #   1. Validates the JSON and importable input.
 #   2. Imports segments into the STAGING DB (backend/data/experts.db) via

@@ -10,6 +10,10 @@
 #   cd ~/apps/experts-panel/dev && ./scripts/update_production_db.sh
 # For long runs use tmux/nohup.
 #
+# 2026-11-28: that VM was terminated and the panel is not deployed anywhere.
+# Keep this script as the historical production procedure; do not expect it to
+# run until an owner decision provisions a new production host.
+#
 # Usage:
 #   ./scripts/update_production_db.sh                     # full pipeline deploy
 #   DB_UPLOAD_ONLY=1 ./scripts/update_production_db.sh    # skip sync/vectorize/

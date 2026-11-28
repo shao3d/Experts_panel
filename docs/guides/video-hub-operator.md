@@ -140,6 +140,11 @@ at import time (0.4).
 (robo-arm, hypermotion, two-layer prompt) ищутся Скаутом.
 
 ### 0.1 Get the media onto the VM
+
+**Хост на 2026-11-28:** «VM» здесь означает `aspire` (`ssh aspire`, 4 vCPU /
+8 GB), репозиторий в `/srv/bh/Experts_panel`. Прежний `oracle-work`
+терминирован; WARP на `aspire` уже настроен на том же порту `40000`.
+
 YouTube blocks the VM datacenter IP directly ("Sign in to confirm you're not a
 bot"). Three paths, in order of preference (0.1a verified 2026-09-26):
 

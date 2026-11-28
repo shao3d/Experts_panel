@@ -96,9 +96,10 @@ scripts/install_expert_scout_skill.sh --with-shim  # + Mac-мостик
 
 ```
 Mac: ~/.local/bin/expert-scout "вопрос"
-  -> SSH (ubuntu@82.70.251.73)
-  -> VM: scripts/expert_scout.sh
-  -> OpenCode 2 headless (2.0.29): GLM-5.3 Flash (Command Code)
+  -> SSH (aspire: root@77.67.1.92)
+  -> aspire: /srv/bh/Experts_panel/scripts/expert_scout.sh
+  -> OpenCode 2 headless (2.0.29): модель из EXPERT_SCOUT_MODEL
+     (по умолчанию GLM-5.3 Flash; на aspire — deepseek-v4.1-flash#high)
   -> scripts/expert_scout_mcp.ts (тот же инструмент, только для профиля sol)
   -> plugin tool `scout` (argv-массив, без shell)
   -> backend/scripts/expert_scout.py   (read-only: experts / videos / search / lesson_search / digest / show)

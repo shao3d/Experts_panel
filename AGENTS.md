@@ -116,13 +116,17 @@ it from the Mac as `expert-scout "<question>"`.)
 
 ## Единственное рабочее место
 
-- На VM работай только в `/home/ubuntu/apps/experts-panel/dev`.
-- На Mac запасной checkout:
+- Основной checkout: Mac
   `/Users/andreysazonov/Documents/Projects/Experts_panel`.
-- `/home/ubuntu/apps/experts-panel/app` — production checkout GitHub Actions.
-  Не редактируй его и не запускай там ИИ-кодеров или maintenance-команды.
+- Ops-чекаут на `aspire`: `/srv/bh/Experts_panel` — корпус и инструменты
+  (Scout, ингест). Это не второй разработческий checkout: не сбрасывай его
+  локальный commit и правку `.opencode/agents/expert-scout.md`.
+- Бывший `oracle-work` терминирован 2026-10-28. `/home/ubuntu/apps/experts-panel/dev`
+  сохранился только как данные на `/mnt/oracle-work` (`oracle-micro-2`).
+- Production checkout `app`, сервис `panel` и `/health` нигде не развёрнуты.
+  Решение на 2026-11-28: панель пока не разворачиваем.
 - GitHub `shao3d/Experts_panel`, ветка `main` — источник истины для commits.
-- В один момент времени пишет только один checkout: VM `dev` или Mac.
+- В один момент времени пишет только один checkout: Mac.
 
 Перед работой сам проверь Git-состояние. Не трогай незнакомые изменения и не
 используй `reset --hard`, `clean`, rebase общей `main` или force-push.

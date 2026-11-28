@@ -2,7 +2,7 @@
 
 Автогенерация: `backend/.venv/bin/python backend/scripts/video_hub_index.py --write`
 Проверка дубликата перед ingest: `backend/.venv/bin/python backend/scripts/video_hub_index.py --check <url|id>`
-Источник: `/home/ubuntu/apps/experts-panel/dev/backend/data/experts.db` (staging-БД; после data release совпадает с продом).
+Источник: `aspire:/srv/bh/Experts_panel/backend/data/experts.db` (staging-БД; production сейчас не развёрнут).
 
 ## AI Samson
 

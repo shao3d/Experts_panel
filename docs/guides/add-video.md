@@ -47,6 +47,11 @@ backend/.venv/bin/python backend/scripts/embed_posts.py --continuous --receipt /
 путь `update_production_db.sh`. Это не обычный шаг онбординга. Запускай только
 при явном разрешении владельца на production data release и только из VM dev:
 
+> **2026-11-28:** хост `oracle-work` терминирован, production checkout и сервис
+> `panel` нигде не развёрнуты. Блок ниже сохранён как историческая процедура.
+> На `aspire` есть только ops-чекаут `/srv/bh/Experts_panel` — без `app`, без
+> production-базы и без Docker.
+
 ```bash
 ssh -t ubuntu@82.70.251.73
 cd ~/apps/experts-panel/dev
