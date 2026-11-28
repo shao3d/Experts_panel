@@ -1,9 +1,9 @@
 name: Deploy Experts Panel to Oracle
 
 on:
-  push:
-    branches:
-      - main
+  # Push-triggered deploy is disabled: the Oracle host was terminated on
+  # 2026-10-28 and no production host exists. Re-enable the push trigger only
+  # after a new host and its secrets are in place.
   workflow_dispatch:
 
 concurrency:
