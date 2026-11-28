@@ -10,6 +10,8 @@
 > CLI and the VideoHub ingest pipeline run on the `aspire` host:
 > repository `/srv/bh/Experts_panel`, corpus
 > `/srv/bh/Experts_panel/backend/data/experts.db`, snapshots `/srv/bh/backups`.
+> That checkout is also the working copy where tests and ingests run; the Mac is
+> an editing client, not a compute host.
 > References below to "production", the live app, Panex and the Agent Context
 > API describe the previous deployment and are kept as documentation.
 

@@ -81,7 +81,7 @@ expert-scout "<вопрос>"
 меняется. SSOT области и запуска — `docs/guides/expert-scout.md`.
 
 Под капотом: Mac-shim (`~/.local/bin/expert-scout`) → SSH на VM →
-`scripts/expert_scout.sh` → headless OpenCode (GLM-5.3 Flash, Command Code) → plugin tool `scout` → read-only хелпер. Профиль `sol` (Codex/MCP-адаптер) — только явное сравнение. Текущая модель и режимы — в `docs/guides/expert-scout.md`.
+`scripts/expert_scout.sh` → headless OpenCode (GLM-5.3 Flash, Command Code; на `aspire` — `deepseek-v4.1-flash#high`) → plugin tool `scout` → read-only хелпер. Профиль `sol` (Codex/MCP-адаптер) — только явное сравнение. Текущая модель и режимы — в `docs/guides/expert-scout.md`.
 У агента нет shell (bash запрещён полностью): единственный инструмент —
 read-only `scout` из плагина `.opencode/plugins/expert-scout-tools.ts`,
 который запускает хелпер argv-массивом без shell, поэтому инъекции команд
@@ -114,19 +114,22 @@ helper with an argv array, no shell. Never write to the corpus, never touch
 the production DB, never copy or dump the database, never print secrets. Run
 it from the Mac as `expert-scout "<question>"`.)
 
-## Единственное рабочее место
+## Рабочее место
 
-- Основной checkout: Mac
-  `/Users/andreysazonov/Documents/Projects/Experts_panel`.
-- Ops-чекаут на `aspire`: `/srv/bh/Experts_panel` — корпус и инструменты
-  (Scout, ингест). Это не второй разработческий checkout: не сбрасывай его
-  локальный commit и правку `.opencode/agents/expert-scout.md`.
-- Бывший `oracle-work` терминирован 2026-10-28. `/home/ubuntu/apps/experts-panel/dev`
-  сохранился только как данные на `/mnt/oracle-work` (`oracle-micro-2`).
+- Рабочий checkout: `aspire:/srv/bh/Experts_panel` — корпус, Scout, ингест и
+  тесты. Тяжёлые прогоны выполняются здесь, а не на Маке.
+- Mac `~/Documents/Projects/Experts_panel` — редактор и клиент: правки, ревью,
+  коммиты. Мак не запускает ASR, кадры, сборки и полные тестовые прогоны.
+- Aspire держит локальный commit и правку `.opencode/agents/expert-scout.md`
+  (модель Scout задаётся только на сервере). Не сбрасывай их.
+- Оба чекаута синхронизируются только через GitHub; Aspire пушит своим
+  write-deploy-key. Бывший `oracle-work` терминирован 2026-10-28.
+  `/home/ubuntu/apps/experts-panel/dev` сохранился только как данные на
+  `/mnt/oracle-work` (`oracle-micro-2`).
 - Production checkout `app`, сервис `panel` и `/health` нигде не развёрнуты.
   Решение на 2026-11-28: панель пока не разворачиваем.
 - GitHub `shao3d/Experts_panel`, ветка `main` — источник истины для commits.
-- В один момент времени пишет только один checkout: Mac.
+- В один момент времени пишет только один checkout: `aspire` или Mac, не оба.
 
 Перед работой сам проверь Git-состояние. Не трогай незнакомые изменения и не
 используй `reset --hard`, `clean`, rebase общей `main` или force-push.

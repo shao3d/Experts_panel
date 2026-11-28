@@ -3,7 +3,7 @@
 **Status:** Active
 **Last updated:** 2026-10-11
 **Scope:** VideoHub onboarding; query-time behavior is documented in `docs/architecture/video-hub-service.md`.
-**Деплой: Oracle VM (Fly.io-процесс удалён 24.08.2026)**
+**Деплой: `aspire` (рабочий checkout) + production DB release; прежняя Oracle VM терминирована 2026-10-28**
 
 ## 🤖 Automated Ingest (preferred)
 
@@ -49,7 +49,7 @@ backend/.venv/bin/python backend/scripts/embed_posts.py --continuous --receipt /
 
 > **2026-11-28:** хост `oracle-work` терминирован, production checkout и сервис
 > `panel` нигде не развёрнуты. Блок ниже сохранён как историческая процедура.
-> На `aspire` есть только ops-чекаут `/srv/bh/Experts_panel` — без `app`, без
+> На `aspire` есть только рабочий чекаут `/srv/bh/Experts_panel` — без `app`, без
 > production-базы и без Docker.
 
 ```bash
@@ -60,7 +60,8 @@ cd ~/apps/experts-panel/dev
 
 > **Важно:** это production data release. Как и обычный `обнови базу`
 > (`docs/operations.md`), он затрагивает production DB, поэтому запускается
-> только на VM, из dev checkout, никогда — из `app`-checkout или с Mac.
+> только на рабочем хосте `aspire` из рабочего checkout
+> `/srv/bh/Experts_panel`, никогда — из `app`-checkout или с Mac.
 
 > **Важно:** `deploy_video.sh` сам по себе **не вызывает LLM** для разметки.
 > Он импортирует готовый JSON в staging SQLite и выкатывает обновлённую БД.
