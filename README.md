@@ -4,9 +4,16 @@
 
 **A source-grounded research system for comparing how practitioners think about AI and its application.**
 
+> **Status 2026-11-28: the hosted app is offline.** The Oracle VM that served it
+> was terminated on 2026-10-28; `expa.beyondhorizon.dev` still points at the
+> dead IP, and the panel is not deployed anywhere. The corpus, the Expert Scout
+> CLI and the VideoHub ingest pipeline run on the `aspire` host. References
+> below to "production", the live app, Panex and the Agent Context API describe
+> the previous deployment and are kept as documentation.
+
 Choose one or more experts, ask a question in English or Russian, and get an answer built from their actual published material rather than from a generic model persona. Experts Panel finds the relevant source fragments, analyzes each expert separately, and, when several experts are selected, produces a cross-expert synthesis without hiding disagreement.
 
-[Open the live app](https://expa.beyondhorizon.dev/)
+Hosted app: **offline** (`https://expa.beyondhorizon.dev/` no longer resolves to a live service).
 
 ## See it in action
 

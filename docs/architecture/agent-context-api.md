@@ -4,13 +4,13 @@
 **Decision:** `.haft/decisions/dec-20260504-b2539c3d.md`
 **Last updated:** 2026-09-13
 
-> **Infrastructure update (2026-09-13):** Fly.io was retired on 2026-08-24.
-> Production Agent Context / Panex now runs on the Oracle VM and is reachable at
-> `https://expa.beyondhorizon.dev` (deploy via `.github/workflows/deploy-oracle.yml`).
-> Forward-looking targets and copy-pasteable URLs below were updated accordingly.
-> Historical "Fly.io" / "Fly release" mentions that are tied to dated measured
-> evidence (release numbers, deploy runs, past smoke results) are kept as
-> historical record and do not describe the current runtime target.
+> **Infrastructure update (2026-09-13, superseded 2026-11-28):** Fly.io was
+> retired on 2026-08-24. This spec was written when Production Agent Context /
+> Panex ran on the Oracle VM at `https://expa.beyondhorizon.dev`.
+> **Since 2026-10-28 that VM is terminated: the API is offline and
+> `expa.beyondhorizon.dev` points at the dead IP.** There is no replacement
+> host. The status and "deployed" claims below describe the previous runtime;
+> the design itself is unchanged.
 
 This spec defines the first agent-facing surface for Experts Panel: an explicit-only research/context API for Codex, Claude Code, and similar coding/research agents.
 

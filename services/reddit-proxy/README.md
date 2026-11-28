@@ -2,7 +2,11 @@
 
 This service is the Node.js and Fastify boundary between Experts Panel and the Reddit OAuth API. It exposes a small HTTP interface for Reddit search and deep thread retrieval. The Python backend remains responsible for search planning, additional discovery channels, candidate deduplication, answerability reranking, confidence filtering, and synthesis.
 
-The proxy runs as a separate Docker service in production. A proxy failure does not remove expert answers that the main pipeline has already completed.
+The proxy is designed to run as a separate Docker service in production. **It is
+not running as of 2026-11-28:** the panel stack is not deployed anywhere, so the
+Reddit path is unavailable until a production host is provisioned. A proxy
+failure does not remove expert answers that the main pipeline has already
+completed.
 
 ## Responsibilities
 

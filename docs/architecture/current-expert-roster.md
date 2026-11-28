@@ -1,7 +1,11 @@
 # Current Expert Roster
 
 **Status:** Active roster reference
-**Last updated:** 2026-09-15
+**Last updated:** 2026-09-15; host state: 2026-11-28
+
+> **2026-11-28:** the panel is not deployed. The "Oracle production" paths and
+> the API host below describe the previous deployment. The live corpus on
+> `aspire` is `/srv/bh/Experts_panel/backend/data/experts.db`.
 
 This file documents the intended active expert roster and the places that must
 stay in sync when experts are added, removed, or regrouped. For live production
@@ -17,17 +21,17 @@ the mounted SQLite database.
 | UI groups, display names, and sort order | `frontend/src/config/expertConfig.ts` |
 | Runtime expert list and stats | `expert_metadata` + related rows in SQLite |
 | Local SQLite path | `backend/data/experts.db` |
-| Oracle production SQLite path | `/home/ubuntu/apps/experts-panel/data/experts.db` on the VM, mounted at `/app/data/experts.db` in `panel` |
+| Former Oracle production SQLite path (offline) | `/home/ubuntu/apps/experts-panel/data/experts.db` on the terminated VM, mounted at `/app/data/experts.db` in `panel` |
 
 Important: a normal `git push` updates code, frontend and Reddit search, but it
 does **not** update production SQLite. The standard data release runs
 `./scripts/update_production_db.sh` from the Oracle VM `dev` checkout; see
 `docs/operations.md`.
 
-> API-хост `expa.beyondhorizon.dev` — production Oracle VM (деплой через
-> `.github/workflows/deploy-oracle.yml`). Устаревшая инфраструктура Fly.io
-> удалена 24.08.2026: `fly releases` / `fly status` в этом документе больше
-> не используются.
+> API-хост `expa.beyondhorizon.dev` указывал на production Oracle VM (деплой
+> через `.github/workflows/deploy-oracle.yml`); с 2026-10-28 хост терминирован
+> и API offline. Устаревшая инфраструктура Fly.io удалена 24.08.2026:
+> `fly releases` / `fly status` в этом документе больше не используются.
 
 ---
 

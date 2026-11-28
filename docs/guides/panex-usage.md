@@ -1,7 +1,12 @@
 # Panex Usage Guide
 
-**Status:** Active
-**Last updated:** 2026-05-20
+**Status:** not operational (2026-11-28)
+**Last updated:** 2026-05-20; status: 2026-11-28
+
+> **2026-11-28:** Panex calls the production Experts Panel, which is offline.
+> The old VM was terminated on 2026-10-28 and `expa.beyondhorizon.dev` points at
+> the dead IP, so `panex ask` / `panex expand` cannot reach a live service. This
+> guide describes the intended usage and remains valid once a host is restored.
 
 This is the human-facing quick guide for using Panex from Codex/Claude chats
 in any repo. Chat examples below are literal Russian trigger phrases — the
