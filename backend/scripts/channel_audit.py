@@ -8,6 +8,7 @@ what has no recorded verdict" in one command, keyed by the YouTube channel id
 Usage:
   backend/.venv/bin/python backend/scripts/channel_audit.py UCG0sRL6J1x62Y-FQTrJmP1w
   backend/.venv/bin/python backend/scripts/channel_audit.py https://www.youtube.com/@noisygroup
+  backend/.venv/bin/python backend/scripts/channel_audit.py @noisygroup
   backend/.venv/bin/python backend/scripts/channel_audit.py --channel UCG0sRL6J1x62Y-FQTrJmP1w --json
 
 Sources (read-only):
@@ -38,24 +39,58 @@ REPO_ROOT = BACKEND_DIR.parent
 DEFAULT_DB = REPO_ROOT / "backend" / "data" / "experts.db"
 DEFAULT_LOG = REPO_ROOT / "output" / "video_admission" / "admission_log.json"
 RSS_URL = "https://www.youtube.com/feeds/videos.xml?channel_id={channel_id}"
+DEFAULT_PROXY = "socks5h://127.0.0.1:40000"
 ATOM = {"a": "http://www.w3.org/2005/Atom", "yt": "http://www.youtube.com/xml/schemas/2015"}
 
 
-def resolve_channel_id(target: str) -> str:
+def _resolve_with_ytdlp(url: str, proxy: str | None) -> str | None:
+    """Resolve a handle URL through yt-dlp, which still parses YouTube's page."""
+    attempts = [proxy, None] if proxy else [None]
+    for candidate in attempts:
+        command = ["yt-dlp", "--simulate", "--no-warnings", "--print", "channel_id", url]
+        if candidate:
+            command[1:1] = ["--proxy", candidate]
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=120, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if result.returncode != 0:
+            continue
+        match = re.search(r"(UC[\w-]{22})", result.stdout)
+        if match:
+            return match.group(1)
+    return None
+
+
+def _resolve_from_page(url: str) -> str | None:
+    """Fallback: read the channel id from the page HTML."""
+    try:
+        with urllib.request.urlopen(url, timeout=30) as response:  # noqa: S310 - fixed youtube host
+            page = response.read().decode("utf-8", "replace")
+    except OSError:
+        return None
+    for pattern in (
+        r'"channelId":"(UC[\w-]{22})"',
+        r'"externalId":"(UC[\w-]{22})"',
+        r'"browseId":"(UC[\w-]{22})"',
+        r"channel_id=(UC[\w-]{22})",
+    ):
+        match = re.search(pattern, page)
+        if match:
+            return match.group(1)
+    return None
+
+
+def resolve_channel_id(target: str, proxy: str | None = None) -> str:
     """Accept a channel id, a /channel/ URL, or a handle URL/handle."""
     match = re.search(r"(UC[\w-]{22})", target)
     if match:
         return match.group(1)
     if target.startswith("@") or "/@" in target:
         url = target if target.startswith("http") else f"https://www.youtube.com/{target}"
-        try:
-            with urllib.request.urlopen(url, timeout=30) as response:  # noqa: S310 - fixed youtube host
-                page = response.read().decode("utf-8", "replace")
-        except OSError as exc:
-            raise SystemExit(f"cannot resolve {target}: {exc}") from exc
-        match = re.search(r'"channelId":"(UC[\w-]{22})"', page)
-        if match:
-            return match.group(1)
+        channel_id = _resolve_with_ytdlp(url, proxy) or _resolve_from_page(url)
+        if channel_id:
+            return channel_id
         raise SystemExit(f"channel id not found on {url}")
     raise SystemExit("pass a channel id (UC...), a /channel/UC... or a @handle URL")
 
@@ -130,13 +165,13 @@ def main() -> int:
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     parser.add_argument("--strict", action="store_true", help="exit 2 on gaps")
     parser.add_argument("--ytdlp", action="store_true", help="walk the full /videos tab instead of the RSS window")
-    parser.add_argument("--proxy", default="socks5h://127.0.0.1:40000", help="proxy for --ytdlp")
+    parser.add_argument("--proxy", default=DEFAULT_PROXY, help="proxy for --ytdlp and @handle resolution")
     args = parser.parse_args()
 
     target = args.channel or args.target
     if not target:
         parser.error("pass a channel id (UC...) or a @handle url")
-    channel_id = resolve_channel_id(target)
+    channel_id = resolve_channel_id(target, args.proxy)
     uploads = fetch_ytdlp(channel_id, args.proxy) if args.ytdlp else fetch_rss(channel_id)
     corpus = load_corpus(Path(args.db))
     log = load_log(Path(args.log))
