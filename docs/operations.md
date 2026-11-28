@@ -208,7 +208,8 @@ backend/.venv/bin/python backend/run_drift_service.py --scope visual
 - **Эмбеддинги** идут по всей staging-БД, поэтому новые видео-сегменты тоже
   получают векторы. Отдельного production-шага нет.
 - Группы резолвятся из `backend/src/expert_groups.py` (та же карта, что у
-  Панэкса и Скаута); неизвестная группа — ошибка.
+  Панэкса и Скаута); доступны `visual`, `tech` (разработчики/техно-авторы) и
+  `tech_business`; неизвестная группа — ошибка.
 - Перед запуском проверь `TELEGRAM_*` в `backend/.env`: без них sync завершится
   ошибкой. Drift без `opencode serve` оставит группы `pending`.
 - Историческая команда `update_production_db.sh --scope visual` не выполняется:
