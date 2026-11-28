@@ -4,6 +4,10 @@
 **Last updated:** 2026-09-30
 **Status:** Active
 
+> **2026-11-28:** панель не развёрнута, Oracle VM терминирована. Шаги про
+> production DB и контейнер `panel` описывают прежнюю процедуру. Корпус,
+> Scout и ингест работают на `aspire` (`/srv/bh/Experts_panel`).
+
 ---
 
 ## 📋 Краткий алгоритм (TL;DR)
@@ -172,8 +176,9 @@ EXPERT_UI_CONFIG.order
 
 ### 3. Обновите production DB отдельно
 
-For Oracle production (`/home/ubuntu/apps/experts-panel/data/experts.db` на
-VM): сначала сделайте backup, потом выполните targeted cleanup или загрузите
+For Oracle production (бывший `/home/ubuntu/apps/experts-panel/data/experts.db` на
+VM; хост терминирован 2026-10-28, шаг сейчас невыполним): сначала сделайте
+backup, потом выполните targeted cleanup или загрузите
 свежую проверенную DB через `./scripts/update_production_db.sh`. Обычный
 git push не удалит строки из production SQLite. (Устаревшая Fly-инструкция
 про `/app/data/experts.db` и `vNNN` неактуальна с 24.08.2026.)

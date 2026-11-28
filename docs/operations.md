@@ -95,7 +95,8 @@ sudo docker compose -f docker-compose.vm.yml --env-file .env.panel exec panel sh
 Этот режим не повторяет sync, migrations, embeddings и анализ: они должны быть
 завершены и проверены до продвижения базы.
 
-Запускай только после явной команды владельца и только на `oracle-work`:
+Запускай только после явной команды владельца и только на прежней `oracle-work`
+(хост терминирован 2026-10-28; сейчас выполнить это негде):
 
 ```bash
 cd /home/ubuntu/apps/experts-panel/dev
