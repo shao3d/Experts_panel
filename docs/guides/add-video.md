@@ -3,7 +3,7 @@
 **Status:** Active
 **Last updated:** 2026-10-11
 **Scope:** VideoHub onboarding; query-time behavior is documented in `docs/architecture/video-hub-service.md`.
-**Деплой: `aspire` (рабочий checkout) + production DB release; прежняя Oracle VM терминирована 2026-10-28**
+**Хост: `aspire` (рабочий checkout); production DB больше нет**
 
 ## 🤖 Automated Ingest (preferred)
 
@@ -41,11 +41,11 @@ backend/.venv/bin/python backend/scripts/embed_posts.py --continuous --receipt /
 `--replace-video`: старые сегменты, найденные по каноническому URL, и их
 эмбеддинги удаляются перед импортом новой разметки.
 
-## Legacy wrapper (production data release)
+## Legacy wrapper (historical production data release)
 
-`deploy_video.sh` теперь работает как production DB release через проверенный
-путь `update_production_db.sh`. Это не обычный шаг онбординга. Запускай только
-при явном разрешении владельца на production data release и только из VM dev:
+`deploy_video.sh` работал как production DB release через
+`update_production_db.sh`. Сейчас он **не выполняется**: production-хоста нет.
+Обычный онбординг идёт через `import_video_json.py` в staging-БД `aspire`.
 
 > **2026-11-28:** хост `oracle-work` терминирован, production checkout и сервис
 > `panel` нигде не развёрнуты. Блок ниже сохранён как историческая процедура.
@@ -58,10 +58,10 @@ cd ~/apps/experts-panel/dev
 ./scripts/deploy_video.sh path/to/video.json
 ```
 
-> **Важно:** это production data release. Как и обычный `обнови базу`
-> (`docs/operations.md`), он затрагивает production DB, поэтому запускается
-> только на рабочем хосте `aspire` из рабочего checkout
-> `/srv/bh/Experts_panel`, никогда — из `app`-checkout или с Mac.
+> **Важно:** блок выше — историческая команда на термированную VM. Сейчас
+> `deploy_video.sh` не запускается: production DB нет. Импорт в staging-БД
+> `aspire` делает `backend/scripts/import_video_json.py`, эмбеддинги —
+> `embed_posts.py --continuous`, матрица — `bh-ingest matrix`.
 
 > **Важно:** `deploy_video.sh` сам по себе **не вызывает LLM** для разметки.
 > Он импортирует готовый JSON в staging SQLite и выкатывает обновлённую БД.
@@ -117,7 +117,9 @@ the import; import time is never a substitute for the video publication date.
 `expert_scout.py videos --json`; подробности в
 [operator guide](video-hub-operator.md) (шаг 0.4).
 
-## 🛠️ What the script does
+## 🛠️ What the script did (historical)
+
+> Описание прежнего production-wrapper'а. Сейчас шаги 5 и rollback не выполняются.
 
 1.  **Guards**: проверяет, что запущен на Oracle VM в dev checkout.
 2.  **Import**: runs `backend/scripts/import_video_json.py` to add segments to
@@ -151,7 +153,9 @@ backend/.venv/bin/python backend/scripts/embed_posts.py --continuous --receipt /
 
 - This embedding step uses the same OpenRouter credentials from `backend/.env` (the legacy Vertex name in older docs is historical).
 
-## 🐛 Troubleshooting
+## 🐛 Troubleshooting (historical wrapper)
+
+> Раздел описывает ошибки прежнего `deploy_video.sh`; сейчас он не запускается.
 
 ### "This script must run ON the Oracle VM"
 Скрипт не запускается с другой машины или из неверной директории. Зайди на VM

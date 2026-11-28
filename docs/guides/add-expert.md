@@ -7,6 +7,9 @@
 > **2026-11-28:** панель не развёрнута, Oracle VM терминирована. Шаги про
 > production DB и контейнер `panel` описывают прежнюю процедуру. Корпус,
 > Scout и ингест работают на `aspire` (`/srv/bh/Experts_panel`).
+> На `aspire` доступен импорт из Telegram JSON, но комментарии требуют
+> `TELEGRAM_API_ID/HASH/SESSION_NAME` в `backend/.env` — сейчас их там нет.
+> Отдельного production-шага нет: staging-БД на `aspire` и есть корпус.
 
 ---
 
@@ -18,7 +21,7 @@
 2. ./scripts/add_new_expert.sh <id> "<name>" <username> <json>
 3. UI интеграция + roster doc (`expertConfig.ts`, `current-expert-roster.md`)
 4. (Опционально) Ручной запуск Drift Analysis
-5. Деплой: ./scripts/update_production_db.sh + targeted git commit/push
+5. Публикация: снимок staging-БД (таймер 04:30) + targeted git commit/push
 ```
 
 Этот runbook начинается после продуктового решения `accept`. Для оценки
@@ -36,6 +39,9 @@
    - `TELEGRAM_API_ID`
    - `TELEGRAM_API_HASH`
    - `TELEGRAM_SESSION_NAME`
+
+   На `aspire` этих переменных сейчас нет: импорт постов из JSON работает,
+   подтягивание комментариев — нет.
 
 3. **LLM runtime** (в `backend/.env`):
    - `OPENROUTER_API_KEY` — эмбеддинги (`MODEL_EMBEDDING=google/gemini-embedding-001`, 768d) и рантайм пайплайна.
@@ -77,6 +83,8 @@ Note: после clone/pull переустанови venv: cd backend && python 
 
 > **Важно:** Скрипт предложит запустить `update_production_db.sh` для анализа дрифта.
 > **ОТВЕТЬ 'N' (Нет)**. Мы запустим этот процесс отдельно, когда будем готовы.
+> На `aspire` этот скрипт всё равно не выполняется: его production-пути там
+> отсутствуют.
 
 ⏱️ **Длительность:** 5-15 минут
 
@@ -102,10 +110,10 @@ order: [..., '<expert_id>']
 
 На этом этапе эксперт добавлен в систему, но его комментарии ещё не проанализированы на предмет дрифта тем.
 
-**Вариант А: Автоматический (при деплое)**
-Если вы планируете сразу деплоить (`Step 5`), скрипт `./scripts/update_production_db.sh` **сам запустит** анализ дрифта для всех pending групп.
-*   **Плюс:** Полная автоматизация.
-*   **Минус:** Занимает время serve opencode (модель и провайдер указаны в руководстве по анализу дрифта).
+**Вариант А: Автоматический (при деплое) — исторический.**
+`./scripts/update_production_db.sh` на `aspire` не работает: его production-пути
+`/home/ubuntu/apps/experts-panel` там отсутствуют. Пропусти этот вариант; drift
+запускается отдельно, когда настроены `opencode serve` и `OPENCODE_PASSWORD`.
 
 **Вариант Б: Ручной (Dev)**
 Если хотите проверить результат локально перед деплоем:
@@ -117,28 +125,29 @@ order: [..., '<expert_id>']
 > (`DRIFT_BACKEND=opencode`). Gemini для drift не используется: при недоступном
 > serve группы остаются `pending`.
 
-### Step 5: Деплой
+### Step 5: Публикация
+
+Production-БД и контейнера `panel` больше нет, поэтому отдельного деплоя данных
+нет: staging-БД на `aspire` (`backend/data/experts.db`) — это и есть корпус.
+После успешного импорта:
 
 ```bash
-# 1. Production БД на Oracle VM (включает Drift Analysis, если остались pending группы)
-./scripts/update_production_db.sh
+# 1. Убедиться, что корпус читается и Scout его видит
+backend/.venv/bin/python backend/scripts/expert_scout.py videos --json >/dev/null
+expert-scout "проверка после добавления <expert_id>"
 
-# 2. Код на GitHub → автодеплой frontend
+# 2. Закоммитить только конфиг и roster
 git add frontend/src/config/expertConfig.ts docs/architecture/current-expert-roster.md
 git commit -m "feat: add new expert <expert_id>"
 git push
 ```
 
-`update_production_db.sh` запускается из VM checkout `dev`, сам грузит
-`backend/.env`, запускает `embed_posts.py --continuous` и
-`run_drift_service.py`. Перед заменой production DB скрипт создаёт backup,
-проверяет свободное место, размер, SHA-256, gzip и SQLite integrity, затем
-атомарно заменяет `/home/ubuntu/apps/experts-panel/data/experts.db` и
-перезапускает контейнер `panel`.
+Снимок БД делает `bh-db-snapshot.timer` в 04:30 CET; `oracle-micro-2` забирает
+его в 05:00. `update_production_db.sh` на `aspire` не запускается: его пути
+`/home/ubuntu/apps/experts-panel` там отсутствуют.
 
-> **Важно:** `git push` сам по себе не меняет production SQLite. Он обновляет
-> код, frontend и Reddit search. Если менялись данные эксперта, отдельно
-> запустите штатный data release по `docs/operations.md`.
+> **Важно:** `git push` не меняет SQLite. Он обновляет код и roster; данные
+> эксперта уже лежат в staging-БД на `aspire`.
 
 ---
 
@@ -174,28 +183,32 @@ EXPERT_UI_CONFIG.order
 
 `vec_posts` требует загруженный `sqlite-vec`. Если локальная версия `sqlite-vec` не удаляет строки из `vec0` direct `DELETE`, используйте проверенную пересборку virtual table или обновите `sqlite-vec`.
 
-### 3. Обновите production DB отдельно
+### 3. Проверьте staging-БД на `aspire`
 
-For Oracle production (бывший `/home/ubuntu/apps/experts-panel/data/experts.db` на
-VM; хост терминирован 2026-10-28, шаг сейчас невыполним): сначала сделайте
-backup, потом выполните targeted cleanup или загрузите
-свежую проверенную DB через `./scripts/update_production_db.sh`. Обычный
-git push не удалит строки из production SQLite. (Устаревшая Fly-инструкция
-про `/app/data/experts.db` и `vNNN` неактуальна с 24.08.2026.)
+Production-БД и контейнера `panel` больше нет: staging-БД на `aspire`
+(`/srv/bh/Experts_panel/backend/data/experts.db`) — это и есть корпус.
+Очистка строк выполняется там же, в одной транзакции, после снимка
+`sqlite3 ... ".backup ..."`. Отдельного upload-шага нет; снимок делает
+`bh-db-snapshot.timer`.
+
+`update_production_db.sh` и прежний путь
+`/home/ubuntu/apps/experts-panel/data/experts.db` не выполняются: хост
+терминирован 2026-10-28. Устаревшая Fly-инструкция про `/app/data/experts.db`
+и `vNNN` неактуальна с 24.08.2026.
 
 ### 4. Проверка после удаления
 
 ```bash
 sqlite3 backend/data/experts.db "SELECT COUNT(*) FROM expert_metadata WHERE expert_id='<expert_id>';"
 sqlite3 backend/data/experts.db "PRAGMA foreign_key_check;"
-
-curl -sS https://expa.beyondhorizon.dev/api/v1/experts
-# production checkout на VM
-cd ~/apps/experts-panel/app && git log -1 --oneline
-curl -sS https://expa.beyondhorizon.dev/health
+backend/.venv/bin/python backend/scripts/expert_scout.py videos --json >/dev/null
+expert-scout "проверка после удаления <expert_id>"
 ```
 
-Для frontend sanity check скачайте production bundle и проверьте, что удалённого `expert_id`/display name там нет.
+Production-панели нет, поэтому `curl https://expa.beyondhorizon.dev/...` и
+проверка production checkout не выполняются. Frontend sanity check возможен
+только после сборки локального bundle; удалённый `expert_id` не должен
+встречаться в `frontend/src/config/expertConfig.ts`.
 
 ---
 

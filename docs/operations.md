@@ -13,27 +13,58 @@ Last updated: 2026-10-18; host state noted: 2026-11-28
 > Push в `main` больше не запускает деплой: `.github/workflows/deploy-oracle.yml`
 > переведён в ручной режим (`workflow_dispatch`) до появления нового хоста.
 
+## Текущая схема на aspire (2026-11-28)
+
+Рабочий чекаут и единственный корпус: `/srv/bh/Experts_panel` на `aspire`.
+Production-панели, контейнера `panel` и второй БД нет; `expa.beyondhorizon.dev`
+указывает на мёртвый IP.
+
+| Задача | Сейчас | Как |
+| --- | --- | --- |
+| Scout по корпусу | работает | `expert-scout "<вопрос>"` |
+| VideoHub ingest | работает | `bh-ingest check/fetch/stage1`, артефакты в `output/video_ingest/<id>` |
+| Импорт видео в корпус | работает | `import_video_json.py` + `embed_posts.py --continuous` |
+| Матрица видео | работает | `bh-ingest matrix`, затем `bh-matrix-merge.py`; рабочий файл не перезаписывается |
+| Импорт эксперта из JSON | частично | `scripts/add_new_expert.sh`; комментарии требуют `TELEGRAM_*` |
+| Telegram-синк / scoped visual | недоступен | `backend/sync_channel_multi_expert.py`; `TELEGRAM_*` в `backend/.env` отсутствуют |
+| Drift | недоступен | `backend/run_drift_service.py`; нет `opencode-serve.service` и `OPENCODE_*` |
+| Reddit Search | недоступен | hosted API не развёрнут; CLI не работает end-to-end |
+| Панель, веб-Скаут, Panex | не развёрнуты | — |
+
+Снимки БД и матриц: `bh-db-snapshot.timer`, 04:30 CET, в `/srv/bh/backups/daily`;
+`oracle-micro-2` забирает их в 05:00 в `~/backups/experts`.
+
+Правила: не запускай `update_production_db.sh`, `deploy_video.sh` и `git push`
+как «деплой» — production-хоста нет. Данные меняются в staging-БД на `aspire`,
+снимок делает таймер.
+
 Актуальная операторская схема для ИИ-агента. Исторически все команды
 разработки и maintenance выполнялись из VM checkout
 `/home/ubuntu/apps/experts-panel/dev`; этот хост терминирован (см. баннер выше).
 Production checkout `app` вручную не редактируется.
 
-## Code release: `выкатывай`
+## Code release: `выкатывай` (историческая процедура)
 
-1. В `dev` проверь Git-состояние и нужные тесты.
+Панель нигде не развёрнута, а `deploy-oracle.yml` переведён в
+`workflow_dispatch`. Сейчас code release — это commit + push в `main` (CI), без
+деплоя. Раздел сохранён для будущего production-хоста.
+
+1. В рабочем чекауте проверь Git-состояние и нужные тесты.
 2. Убедись, что commit содержит только файлы задачи и не содержит секретов,
    SQLite, backups, логов или локальных артефактов.
-3. Push `main` запускает `.github/workflows/deploy-oracle.yml`.
-4. Workflow обновляет production checkout `app`, собирает `panel` и
-   `reddit-proxy`, затем проверяет `/health`.
-5. Дождись успешного workflow и проверь production health. Обычный code release
-   не меняет production DB.
+3. Push `main` запускает `.github/workflows/ci.yml`, но не деплой.
+4. Когда появится новый хост: вернуть push-триггер в `deploy-oracle.yml`,
+   обновить пути и секреты, затем возобновить шаги 4–5 прежней процедуры
+   (production checkout, сборка `panel` и `reddit-proxy`, проверка `/health`).
 
 Перед релизом, который трогает Reddit-роли, проверь предусловие движка `dsh`
 (см. «Reddit Search V2: движок `dsh` в контейнере панели» ниже): без него
 сборка пройдёт, а Reddit-поиск в проде будет деградировать.
 
 ## Reddit Search V2: движок `dsh` в контейнере панели
+
+> **2026-11-28:** раздел описывает прежний контейнер `panel`. Сейчас Reddit
+> Search не развёрнут; оставлено для будущего production-хоста.
 
 Все Reddit-роли (формулировка запроса, Scout-план, answerability-судья,
 reflection-репланер, синтез) идут через локальный CLI `dsh --profile headless`.
@@ -95,18 +126,37 @@ sudo docker compose -f docker-compose.vm.yml --env-file .env.panel exec panel sh
 Этот режим не повторяет sync, migrations, embeddings и анализ: они должны быть
 завершены и проверены до продвижения базы.
 
-Запускай только после явной команды владельца и только на прежней `oracle-work`
-(хост терминирован 2026-10-28; сейчас выполнить это негде):
+Сейчас production-БД нет, поэтому «data release» = обновление staging-БД на
+`aspire` и снимок. Production-часть прежнего скрипта невыполнима: каталога
+`/home/ubuntu/apps/experts-panel` на этом хосте нет.
+
+Рабочая последовательность на `aspire` (долгие шаги — в tmux):
 
 ```bash
-cd /home/ubuntu/apps/experts-panel/dev
-./scripts/update_production_db.sh
+cd /srv/bh/Experts_panel
+
+# 0. Ручной снимок перед изменениями
+sqlite3 backend/data/experts.db ".backup 'backend/data/backups/manual_$(date +%Y%m%d_%H%M%S).db'"
+
+# 1. Telegram-синк (когда в backend/.env есть TELEGRAM_API_ID/HASH/SESSION_NAME)
+backend/.venv/bin/python backend/sync_channel_multi_expert.py --scope visual
+
+# 2. Эмбеддинги
+backend/.venv/bin/python backend/scripts/embed_posts.py --continuous
+
+# 3. Drift (когда поднят opencode serve и задан OPENCODE_PASSWORD)
+backend/.venv/bin/python backend/run_drift_service.py --scope visual
 ```
 
-Для долгой операции используй tmux. Скрипт работает со staging-БД
-`dev/backend/data/experts.db`, выполняет sync, migrations, embeddings и drift,
-проверяет SQLite, создаёт production backup, атомарно заменяет
-`/home/ubuntu/apps/experts-panel/data/experts.db`, перезапускает `panel` и ждёт
+Отдельного runner'а миграций нет: они применяются функцией внутри
+`update_production_db.sh`, который на `aspire` не запускается. Если меняется
+схема, сначала добавить безопасный staging-only запуск, а не применять SQL
+вручную.
+
+Историческая процедура (не выполняется): `update_production_db.sh` работал со
+staging-БД `dev/backend/data/experts.db`, выполнял sync, migrations, embeddings
+и drift, проверял SQLite, создавал production backup, атомарно заменял
+`/home/ubuntu/apps/experts-panel/data/experts.db`, перезапускал `panel` и ждал
 успешный `/health`.
 
 Не запускай pipeline из `app`, с Mac или как тест. Не совмещай его с code
@@ -122,65 +172,55 @@ upload-only переносят всю staging-БД: незавершённый �
 попадёт в production. `searchable` подтверждает индексы, но не заменяет
 содержательную приёмку.
 
-Безопасная read-only проверка готовности:
+Безопасная read-only проверка staging-БД (без production-путей):
 
 ```bash
-./scripts/update_production_db.sh --check
+cd /srv/bh/Experts_panel
+sqlite3 backend/data/experts.db "PRAGMA integrity_check;"
+backend/.venv/bin/python backend/scripts/expert_scout.py videos --json >/dev/null
 ```
 
-`--check` запускается отдельной командой, без `--scope`. Текущий скрипт
-выбирает режим по первому аргументу: `--scope visual --check` запустит
-настоящее scoped-обновление, а не проверку.
+Исторический `./scripts/update_production_db.sh --check` не запускается: скрипт
+рассчитан на production-каталог, которого на `aspire` нет. Его особенность —
+режим выбирается по первому аргументу, поэтому `--scope visual --check` запустил
+бы настоящее обновление, а не проверку.
 
-Режим продвижения уже подготовленной staging-БД:
+Режим `DB_UPLOAD_ONLY=1` и wrapper `deploy_video.sh` тоже относятся к прежнему
+production-контуру и сейчас не выполняются: они заменяли production DB и
+перезапускали `panel`. Основной VideoHub workflow — импорт в staging и матрица —
+описан в [руководстве](guides/add-video.md); production-шага в нём нет.
 
-```bash
-DB_UPLOAD_ONLY=1 ./scripts/update_production_db.sh
-```
-
-Он тоже является production data release и требует явной команды владельца.
-
-Старый wrapper `scripts/deploy_video.sh <json>` импортирует готовый JSON в
-staging и затем вызывает этот upload-only режим. Он тоже меняет production DB;
-поручение онбордировать видео не разрешает его запуск. Основной VideoHub
-workflow разделяет staging-онбординг и data release; описание wrapper — в
-[коротком руководстве](guides/add-video.md#legacy-wrapper-production-data-release).
-
-## Scoped data release: `обнови базу по визуалам`
+## Scoped update: `обнови базу по визуалам`
 
 Обновление только группы `visual` (`strangedalle`, `acidcrunch`, `cgevent`,
-`neyrograph`, `iideyalogiya`) плюс всё новое, что уже залито в VideoHub staging:
+`neyrograph`, `iideyalogiya`) на staging-БД `aspire`:
 
 ```bash
-cd /home/ubuntu/apps/experts-panel/dev
-./scripts/update_production_db.sh --scope visual
+cd /srv/bh/Experts_panel
+backend/.venv/bin/python backend/sync_channel_multi_expert.py --scope visual
+backend/.venv/bin/python backend/scripts/embed_posts.py --continuous
+# drift — только когда настроены opencode serve и OPENCODE_PASSWORD
+backend/.venv/bin/python backend/run_drift_service.py --scope visual
 ```
 
-- **Scoped:** Telegram-синк и drift-анализ ограничены этой группой (шаги 2 и 7);
-  глобальные шаги 5–6 (drift backfill/cleanup) пропускаются.
-- **Глобально:** миграции, эмбеддинги (шаг 4) и промоушен всей staging-БД
-  (шаги 8–12). Поэтому новые видео-сегменты VideoHub, уже импортированные в
-  staging, попадают в production автоматически — отдельного шага для них нет.
+- **Scoped:** sync и drift ограничены этой группой; глобальные drift
+  backfill/cleanup пропускаются.
+- **Эмбеддинги** идут по всей staging-БД, поэтому новые видео-сегменты тоже
+  получают векторы. Отдельного production-шага нет.
 - Группы резолвятся из `backend/src/expert_groups.py` (та же карта, что у
-  Панэкса и Скаута); неизвестная группа — ошибка (до изменений в production).
-- Это production data release: те же правила, что у `обнови базу` — только по
-  явной команде владельца, из VM `dev`, не совмещать с code release.
+  Панэкса и Скаута); неизвестная группа — ошибка.
+- Перед запуском проверь `TELEGRAM_*` в `backend/.env`: без них sync завершится
+  ошибкой. Drift без `opencode serve` оставит группы `pending`.
+- Историческая команда `update_production_db.sh --scope visual` не выполняется:
+  production-хоста и каталога `/home/ubuntu/apps/experts-panel` нет.
 
-## Health и rollback
+## Health и rollback (историческая процедура)
 
-Проверка runtime:
+Runtime-панели нет, `/health` проверять нечего. Снимки staging-БД лежат в
+`/srv/bh/backups/daily` (10 дней) и в `~/backups/experts` на `oracle-micro-2`
+(14 дней, weekly/monthly). Восстановление — только по явной команде владельца:
+остановить процессы, которые пишут в БД, распаковать снимок, проверить
+`PRAGMA integrity_check`, затем перезапустить ingest/Scout.
 
-```bash
-curl -fsS http://127.0.0.1:8000/health
-```
-
-Rollback последнего DB release выполняется только после явной команды владельца:
-
-```bash
-cd /home/ubuntu/apps/experts-panel/dev
-./scripts/update_production_db.sh --rollback
-```
-
-Скрипт сохраняет снимок текущей production DB перед восстановлением backup,
-перезапускает `panel` и проверяет health. При любой ошибке остановись, сохрани
-логи и доложи владельцу; не импровизируй с ручным копированием SQLite.
+Прежний rollback `update_production_db.sh --rollback` не выполняется:
+production DB и контейнера `panel` нет.

@@ -3,6 +3,11 @@
 Status: Active
 Last updated: 2026-10-19
 
+> **2026-11-28:** на `aspire` drift сейчас не запускается: юнита
+> `opencode-serve.service` нет, `OPENCODE_URL`/`OPENCODE_PASSWORD` в
+> `backend/.env` отсутствуют. Группы остаются `pending`. Модель и процедуры
+> ниже описывают прежний хост и станут применимы после настройки serve.
+
 Руководство по анализу «дрейфа тем» в комментариях Telegram-постов.
 
 ## Режим работы агента Codex

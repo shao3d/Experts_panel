@@ -1,5 +1,8 @@
 # 🎥 Video Hub Operator Playbook
 
+> **Хост на 2026-11-28:** `aspire:/srv/bh/Experts_panel`. Панель не развёрнута;
+> ингест, Scout и видео-матрица работают. Скачивание — только через WARP.
+
 **Role:** Expert Digital Twin Creator
 **Status:** Active Workflow (scripted extraction + agent annotation and review)
 **Last updated:** 2026-10-24

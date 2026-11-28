@@ -1,5 +1,9 @@
 # Generic Reddit Search client
 
+> **2026-11-28:** hosted Experts Panel Reddit Search API не развёрнут
+> (`expa.beyondhorizon.dev` указывает на мёртвый хост, `reddit-proxy` не
+> работает). Клиент и пакет сохраняются, но end-to-end поиск сейчас недоступен.
+
 ## Назначение
 
 Минимальный пакет для доверенных пользователей CLI-агентов. Клиент вызывает
