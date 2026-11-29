@@ -67,6 +67,9 @@ Production checkout `app` вручную не редактируется.
 
 > **2026-11-28:** раздел описывает прежний контейнер `panel`. Сейчас Reddit
 > Search не развёрнут; оставлено для будущего production-хоста.
+> Интерактивный `dsh` CLI при этом установлен на `aspire`
+> (`dsh --profile dsh-tui`, CommandCode / DeepSeek V4.1 Flash), но Reddit
+> Search он не включает: hosted API по-прежнему отсутствует.
 
 Все Reddit-роли (формулировка запроса, Scout-план, answerability-судья,
 reflection-репланер, синтез) идут через локальный CLI `dsh --profile headless`.
