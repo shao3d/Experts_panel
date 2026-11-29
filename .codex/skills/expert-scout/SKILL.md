@@ -19,32 +19,37 @@ Trigger only on explicit user phrases such as:
 
 Do not trigger automatically for generic research. Do not confuse with:
 
-- `reddit-search` — Reddit/community discussions;
-- Panex (`panex ask`) — a ready digest over selected experts.
+- `reddit-search` — Reddit/community discussions (currently offline/frozen);
+- Panex (`panex ask`) — a ready digest over selected experts (currently offline/frozen).
 
 ## Invocation
 
-On the Mac (Codex chat or terminal):
+On the Mac (Codex, Antigravity/`agy`, OpenCode, or terminal):
 
 ```bash
 expert-scout "<bounded question>"
 ```
 
 If the command is missing from PATH, use `~/.local/bin/expert-scout`. If the
-bridge itself is missing, install it from the Experts Panel repo:
+bridge itself is missing or outdated, reinstall from the Experts Panel repo:
 
 ```bash
 scripts/install_expert_scout_skill.sh --with-shim
 ```
 
-On the VM, from the repository root (or use the absolute path):
+On the `aspire` VM, from anywhere (recommended — applies the server model):
+
+```bash
+/usr/local/bin/expert-scout "<bounded question>"
+```
+
+Or directly from `/srv/bh/Experts_panel` (uses `EXPERT_SCOUT_MODEL` if set):
 
 ```bash
 ./scripts/expert_scout.sh "<bounded question>"
-/home/ubuntu/apps/experts-panel/dev/scripts/expert_scout.sh "<bounded question>"
 ```
 
-The wrapper runs the expert-scout agent headless via OpenCode on Command Code GLM-5.3 Flash (`commandcode/z-ai/glm-5.3-flash`). Engine overrides for explicit comparison: `EXPERT_SCOUT_ENGINE=sol` (Codex GPT-6.1-Sol low/Fast) and `EXPERT_SCOUT_ENGINE=bunny`; there is no automatic fallback. Runtime SSOT: `docs/guides/expert-scout.md`.
+On `aspire`, `/usr/local/bin/expert-scout` configures the active headless OpenCode model (`commandcode/deepseek/deepseek-v4.1-flash#high` via `EXPERT_SCOUT_MODEL`); `scripts/expert_scout.sh` defaults to Command Code GLM-5.3 Flash (`commandcode/z-ai/glm-5.3-flash`) if invoked without that override. Engine overrides for explicit comparison: `EXPERT_SCOUT_ENGINE=sol` (Codex GPT-6.1-Sol low/Fast) and `EXPERT_SCOUT_ENGINE=bunny`; there is no automatic fallback. Runtime SSOT: `docs/guides/expert-scout.md`.
 
 A run takes roughly 15 seconds to a few minutes. If the harness asks for a
 command timeout, allow up to 900 seconds; raise it with `EXPERT_SCOUT_TIMEOUT`
@@ -55,8 +60,8 @@ the helper outside the sanctioned wrapper or the no-shell `scout` plugin tool.
 
 Default scope is **visual Telegram channels plus VideoHub plus published owner lessons**, including an ordinary
 "давай спросим у Скаута" or "по визуалам" request. No extra scope confirmation
-is needed. The VM agent searches both `group=visual` and `experts=video_hub`
-separately; VideoHub is not a member of the canonical visual group.
+is needed. The VM agent searches `group=visual`, `experts=video_hub`, and
+published owner lessons separately; VideoHub is not a member of the canonical visual group.
 
 Keep explicit scope requests: a named expert, tech/tech_business, only Telegram,
 only VideoHub, only experts, only owner lessons, a specific video, or the whole corpus overrides the default.
@@ -86,7 +91,7 @@ says "спросим у Скаута" and there is no question in context, ask w
   general knowledge.
 - Exit codes: `0` — completed answer with verified reads/citations; `3` — missing final answer; `4` — incomplete or unverified evidence; `124` — engine timeout; other non-zero — operational failure. Report a partial answer or technical failure honestly, never as absence of signal.
 - Every run checks source existence, completed full reads, locally cited verbatim quotations and tool loops. A warning means the answer failed integrity checks; do not present it as a verified result. This check does not prove semantic correctness. Runtime details: `docs/guides/expert-scout.md`.
-- Run artifacts live on the VM under `output/scout_runs/<timestamp>/`
+- Run artifacts live on `aspire` under `/srv/bh/Experts_panel/output/scout_runs/<timestamp>/`
   (`question.txt`, `events.jsonl`, `answer.md`, `integrity.json`, `meta.txt`).
 
 ## Response format in chat
@@ -102,5 +107,5 @@ says "спросим у Скаута" and there is no question in context, ask w
 - Read-only: Scout never writes to the corpus or to the current project.
 - Do not print secrets, tokens, `.env` contents, or raw database dumps.
 - Do not modify the Experts Panel repository, deploy, restart services, or touch
-  the production database to answer a question.
+  the corpus database to answer a question.
 - Media is never opened or analyzed.

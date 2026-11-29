@@ -1,15 +1,19 @@
 # 🚀 Добавление нового эксперта (Полный алгоритм)
 
 **Версия:** 7.4 (Admission-first + Single Config + Staged Oracle VM DB Deploy)
-**Last updated:** 2026-09-30
-**Status:** Active
+**Last updated:** 2026-11-29
+**Status:** Active (visual contour on `aspire`)
 
-> **2026-11-28:** панель не развёрнута, Oracle VM терминирована. Шаги про
-> production DB и контейнер `panel` описывают прежнюю процедуру. Корпус,
-> Scout и ингест работают на `aspire` (`/srv/bh/Experts_panel`).
-> На `aspire` доступен импорт из Telegram JSON, но комментарии требуют
-> `TELEGRAM_API_ID/HASH/SESSION_NAME` в `backend/.env` — сейчас их там нет.
-> Отдельного production-шага нет: staging-БД на `aspire` и есть корпус.
+> **2026-11-29:** панель не развёрнута; единственный рабочий корпус и хост
+> разработки — `aspire` (`/srv/bh/Experts_panel`). Для новых визуальных
+> Telegram-экспертов вместо старой тяжёлой `expert_admission` матрицы
+> используется лёгкий гейт: проба выборки постов через `expert-scout` +
+> сверка по 13 ячейкам визуальной таксономии (`creative_multimodal`).
+> `TELEGRAM_API_ID/HASH/SESSION_NAME` и сессия на `aspire` настроены.
+> После импорта обязательно добавь нового эксперта в `backend/src/expert_groups.py`
+> (`visual`) и `docs/architecture/current-expert-roster.md`, затем запусти
+> `embed_posts.py --continuous`. Drift-анализ комментариев и production-промоушен
+> в текущем контуре не требуются.
 
 ---
 
@@ -40,8 +44,8 @@
    - `TELEGRAM_API_HASH`
    - `TELEGRAM_SESSION_NAME`
 
-   На `aspire` этих переменных сейчас нет: импорт постов из JSON работает,
-   подтягивание комментариев — нет.
+   На `aspire` эти переменные настроены в `backend/.env` (сессия:
+   `backend/data/telegram_fetcher.session`, 0600).
 
 3. **LLM runtime** (в `backend/.env`):
    - `OPENROUTER_API_KEY` — эмбеддинги (`MODEL_EMBEDDING=google/gemini-embedding-001`, 768d) и рантайм пайплайна.

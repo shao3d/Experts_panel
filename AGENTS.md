@@ -114,22 +114,34 @@ helper with an argv array, no shell. Never write to the corpus, never touch
 the production DB, never copy or dump the database, never print secrets. Run
 it from the Mac as `expert-scout "<question>"`.)
 
-## Рабочее место
+## Рабочее место и активный контур (обновлено 2026-11-29)
 
-- Рабочий checkout: `aspire:/srv/bh/Experts_panel` — корпус, Scout, ингест и
-  тесты. Тяжёлые прогоны выполняются здесь, а не на Маке.
-- Mac `~/Documents/Projects/Experts_panel` — редактор и клиент: правки, ревью,
-  коммиты. Мак не запускает ASR, кадры, сборки и полные тестовые прогоны.
-- Aspire держит локальный commit и правку `.opencode/agents/expert-scout.md`
-  (модель Scout задаётся только на сервере). Не сбрасывай их.
-- Оба чекаута синхронизируются только через GitHub; Aspire пушит своим
-  write-deploy-key. Бывший `oracle-work` терминирован 2026-10-28.
-  `/home/ubuntu/apps/experts-panel/dev` сохранился только как данные на
-  `/mnt/oracle-work` (`oracle-micro-2`).
-- Production checkout `app`, сервис `panel` и `/health` нигде не развёрнуты.
-  Решение на 2026-11-28: панель пока не разворачиваем.
+- **Основной и единственный рабочий хост:** `aspire:/srv/bh/Experts_panel` —
+  здесь ведётся разработка, живут корпус `backend/data/experts.db`, Scout CLI,
+  обновление Telegram-визуалов, VideoHub ingest, Визуальная матрица и
+  `data/personal_lessons/`. Коммиты и `git push` в `main` выполняются прямо с
+  `aspire` (write deploy key `github-experts-panel`).
+- **Mac `~/Documents/Projects/Experts_panel`:** клиент для запуска
+  `expert-scout` (через `~/.local/bin/expert-scout`) и резервная копия по
+  `git pull` при необходимости; постоянная разработка на Маке не ведётся.
+- **Активный контур на `aspire`:**
+  1. `expert-scout` (по умолчанию: 5 TG-каналов `visual` + `video_hub` +
+     `personal-lessons`; серверная модель задаётся в `/usr/local/bin/expert-scout`,
+     без локальных грязных правок в `.opencode/agents/expert-scout.md`).
+  2. Обновление Telegram-визуалов: только свежие посты + эмбеддинги
+     (`sync_channel_multi_expert.py --scope visual` + `embed_posts.py --continuous`),
+     **без drift-анализа комментариев**.
+  3. Ингест YouTube-роликов (`bh-ingest`) + Визуальная матрица
+     (`bh-matrix-merge.py`) и онбординг новых визуальных TG-каналов (лёгкий гейт
+     через Скаут + визуальная таксономия `creative_multimodal`).
+  4. Ежедневные бэкапы БД и матриц на `oracle-micro-2`.
+- **Замороженный контур** (код сохранён в репо, не развёрнут и не поддерживается):
+  веб-панель, Panex, Веб-Скаут, Reddit Search V2, 22 tech/business TG-эксперта,
+  drift-анализ комментариев и старая большая Expert Admission Matrix.
+- Бывший `oracle-work` терминирован 2026-10-28; `/home/ubuntu/apps/experts-panel/dev`
+  сохранился только как данные в покое на `/mnt/oracle-work` (`oracle-micro-2`).
 - GitHub `shao3d/Experts_panel`, ветка `main` — источник истины для commits.
-- В один момент времени пишет только один checkout: `aspire` или Mac, не оба.
+- В один момент времени пишет только один checkout (по умолчанию `aspire`).
 
 Перед работой сам проверь Git-состояние. Не трогай незнакомые изменения и не
 используй `reset --hard`, `clean`, rebase общей `main` или force-push.
@@ -150,18 +162,16 @@ it from the Mac as `expert-scout "<question>"`.)
 
 ### `обнови базу по визуалам`
 
-Это scoped data release: обновляются только эксперты группы `visual`
-(`strangedalle`, `acidcrunch`, `cgevent`, `neyrograph`, `iideyalogiya`) плюс
-промоутится всё новое, что уже залито в VideoHub в staging. Запускай только
-после явной команды владельца:
+Основная регулярная data-операция на `aspire`: обновляются только свежие посты
+Telegram-группы `visual` + пересчитываются эмбеддинги (**без drift-анализа**
+и без production-промоушена, т.к. `backend/data/experts.db` на `aspire` и есть
+рабочий корпус). Запускай только после явной команды владельца, предварительно
+сделав снимок БД (см. `docs/operations.md`):
 
 ```bash
-./scripts/update_production_db.sh --scope visual
+backend/.venv/bin/python backend/sync_channel_multi_expert.py --scope visual
+backend/.venv/bin/python backend/scripts/embed_posts.py --continuous
 ```
-
-Sync и drift идут только по этой группе; миграции, эмбеддинги и промоушен БД
-остаются глобальными, поэтому новые видео-сегменты VideoHub попадают в
-production автоматически. Детали — `docs/operations.md`.
 
 Команды `проверь`, `разберись`, `подготовь` не разрешают commit, push, deploy,
 restart или изменение production DB. `зафиксируй` разрешает только commit.

@@ -1,7 +1,7 @@
 # Experts Panel operations
 
 Status: Active
-Last updated: 2026-10-18; host state noted: 2026-11-28
+Last updated: 2026-11-29
 
 > **Состояние на 2026-11-28.** Панель нигде не развёрнута. `oracle-work`
 > терминирован OCI 28 октября, `82.70.251.73` мёртв, а
@@ -13,23 +13,25 @@ Last updated: 2026-10-18; host state noted: 2026-11-28
 > Push в `main` больше не запускает деплой: `.github/workflows/deploy-oracle.yml`
 > переведён в ручной режим (`workflow_dispatch`) до появления нового хоста.
 
-## Текущая схема на aspire (2026-11-28)
+## Текущая схема на aspire (2026-11-29)
 
-Рабочий чекаут и единственный корпус: `/srv/bh/Experts_panel` на `aspire`.
-Production-панели, контейнера `panel` и второй БД нет; `expa.beyondhorizon.dev`
-указывает на мёртвый IP.
+Основной рабочий чекаут и единственный корпус: `/srv/bh/Experts_panel` на
+`aspire`. Разработка, обновление визуалов, коммиты и `git push` идут прямо с
+`aspire`; Mac используется как клиент `expert-scout` и резервный `git pull`.
+Отдельной production-панели, контейнера `panel` и второй БД нет.
 
-| Задача | Сейчас | Как |
+| Задача | Статус | Как |
 | --- | --- | --- |
-| Scout по корпусу | работает | `expert-scout "<вопрос>"` |
-| VideoHub ingest | работает | `bh-ingest check/fetch/stage1`, артефакты в `output/video_ingest/<id>` |
-| Импорт видео в корпус | работает | `import_video_json.py` + `embed_posts.py --continuous` |
-| Матрица видео | работает | `bh-ingest matrix`, затем `bh-matrix-merge.py`; рабочий файл не перезаписывается |
-| Импорт эксперта из JSON | частично | `scripts/add_new_expert.sh`; комментарии требуют `TELEGRAM_*` |
-| Telegram-синк / scoped visual | недоступен | `backend/sync_channel_multi_expert.py`; `TELEGRAM_*` в `backend/.env` отсутствуют |
-| Drift | недоступен | `backend/run_drift_service.py`; нет `opencode-serve.service` и `OPENCODE_*` |
-| Reddit Search | недоступен | hosted API не развёрнут; CLI не работает end-to-end |
-| Панель, веб-Скаут, Panex | не развёрнуты | — |
+| Scout по корпусу (`visual` + `video_hub` + `personal-lessons`) | **работает** | с Мака `expert-scout "<вопрос>"` → на `aspire` `/usr/local/bin/expert-scout` |
+| Telegram-синк визуалов (`--scope visual`) | **работает** | `backend/.venv/bin/python backend/sync_channel_multi_expert.py --scope visual` + `embed_posts.py --continuous` (без drift) |
+| VideoHub ingest | **работает** | `bh-ingest check/fetch/stage1`, артефакты в `output/video_ingest/<id>` |
+| Импорт видео в корпус | **работает** | `import_video_json.py` + `embed_posts.py --continuous` |
+| Визуальная матрица (Video Matrix) | **работает** | `bh-ingest matrix`, затем `bh-matrix-merge.py`; рабочий файл не перезаписывается |
+| Онбординг нового визуального TG-эксперта | **работает** | лёгкий гейт через Скаут + `creative_multimodal` → `scripts/add_new_expert.sh` → добавить в `backend/src/expert_groups.py` (`visual`) → `embed_posts.py --continuous` |
+| Обновление 22 tech/business TG-экспертов | **заморожено** | осознанно не обновляем |
+| Drift-анализ комментариев | **заморожено** | не используется в визуальном контуре (достаточно свежих постов + эмбеддингов) |
+| Большая Expert Admission Matrix | **заморожено** | не используется для визуалов (на `aspire` только исторический снимок) |
+| Веб-панель, Веб-Скаут, Panex, Reddit Search | **заморожено / не развёрнуты** | код сохранён в репо; деплоя нет |
 
 Снимки БД и матриц: `bh-db-snapshot.timer`, 04:30 CET, в `/srv/bh/backups/daily`;
 `oracle-micro-2` забирает их в 05:00 в `~/backups/experts`.
@@ -138,14 +140,13 @@ cd /srv/bh/Experts_panel
 # 0. Ручной снимок перед изменениями
 sqlite3 backend/data/experts.db ".backup 'backend/data/backups/manual_$(date +%Y%m%d_%H%M%S).db'"
 
-# 1. Telegram-синк (когда в backend/.env есть TELEGRAM_API_ID/HASH/SESSION_NAME)
+# 1. Telegram-синк визуалов (TELEGRAM_API_ID/HASH/SESSION_NAME настроены в backend/.env)
 backend/.venv/bin/python backend/sync_channel_multi_expert.py --scope visual
 
-# 2. Эмбеддинги
+# 2. Эмбеддинги новых постов и видео-сегментов
 backend/.venv/bin/python backend/scripts/embed_posts.py --continuous
 
-# 3. Drift (когда поднят opencode serve и задан OPENCODE_PASSWORD)
-backend/.venv/bin/python backend/run_drift_service.py --scope visual
+# Drift-анализ комментариев осознанно отключён в текущем контуре
 ```
 
 Отдельного runner'а миграций нет: они применяются функцией внутри
@@ -197,21 +198,17 @@ production-контуру и сейчас не выполняются: они з
 
 ```bash
 cd /srv/bh/Experts_panel
+sqlite3 backend/data/experts.db ".backup 'backend/data/backups/manual_$(date +%Y%m%d_%H%M%S).db'"
 backend/.venv/bin/python backend/sync_channel_multi_expert.py --scope visual
 backend/.venv/bin/python backend/scripts/embed_posts.py --continuous
-# drift — только когда настроены opencode serve и OPENCODE_PASSWORD
-backend/.venv/bin/python backend/run_drift_service.py --scope visual
 ```
 
-- **Scoped:** sync и drift ограничены этой группой; глобальные drift
-  backfill/cleanup пропускаются.
-- **Эмбеддинги** идут по всей staging-БД, поэтому новые видео-сегменты тоже
-  получают векторы. Отдельного production-шага нет.
-- Группы резолвятся из `backend/src/expert_groups.py` (та же карта, что у
-  Панэкса и Скаута); доступны `visual`, `tech` (разработчики/техно-авторы) и
-  `tech_business`; неизвестная группа — ошибка.
-- Перед запуском проверь `TELEGRAM_*` в `backend/.env`: без них sync завершится
-  ошибкой. Drift без `opencode serve` оставит группы `pending`.
+- **Scoped:** sync ограничен группой `visual` из `backend/src/expert_groups.py`.
+  Drift-анализ комментариев в текущем контуре не запускается.
+- **Эмбеддинги** идут по всей БД на `aspire`, поэтому новые посты и новые
+  видео-сегменты получают векторы за один проход. Отдельного production-шага нет.
+- Учётные данные `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, `TELEGRAM_SESSION_NAME`
+  настроены в `backend/.env` (сессия: `backend/data/telegram_fetcher.session`, 0600).
 - Историческая команда `update_production_db.sh --scope visual` не выполняется:
   production-хоста и каталога `/home/ubuntu/apps/experts-panel` нет.
 
