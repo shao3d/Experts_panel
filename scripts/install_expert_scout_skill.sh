@@ -58,7 +58,7 @@ REMOTE_BIN="${EXPERT_SCOUT_REMOTE_BIN:-/usr/local/bin/expert-scout}"
 
 Q=$(printf '%s' "$*" | base64 | tr -d '\n')
 
-exec ssh -i "$HOME/.ssh/id_ed25519" -o IdentitiesOnly=yes \
+exec ssh -n -i "$HOME/.ssh/id_ed25519" -o IdentitiesOnly=yes \
   -o BatchMode=yes -o ConnectTimeout=10 \
   -o ServerAliveInterval=30 -o ServerAliveCountMax=10 \
   "$REMOTE" \
