@@ -25,7 +25,7 @@ before ingest (doctrine: `docs/architecture/expert-admission-control.md` §16,
 operator checklist 0.0b in `docs/guides/video-hub-operator.md`). Decisions live in
 `output/video_admission/admission_log.json`; the corpus coverage map is generated
 into `output/video_admission/video_matrix/video_matrix.{md,json}` and must be
-rebuilt at every ingest (`backend/scripts/build_video_matrix.py`).
+updated at every ingest on `aspire` via `/usr/local/bin/bh-matrix-merge.py --video-id <id> --apply` (do not overwrite the live matrix with a full `build_video_matrix.py` rebuild, as 15 historical videos lack receipts).
 
 ---
 

@@ -1,7 +1,7 @@
 # Adding New Videos (The "Video Hub" Pipeline)
 
 **Status:** Active
-**Last updated:** 2026-10-11
+**Last updated:** 2026-11-30
 **Scope:** VideoHub onboarding; query-time behavior is documented in `docs/architecture/video-hub-service.md`.
 **Хост: `aspire` (рабочий checkout); production DB больше нет**
 
@@ -25,15 +25,18 @@ backend/.venv/bin/python backend/scripts/ingest_video.py \
 #    (segment_id — сквозной по всему видео: combine падает на дублях)
 #    Ведущий принимает разметку по речи и кадрам до импорта.
 
-# 4. combine, validate, import, embed
-backend/.venv/bin/python backend/scripts/ingest_video.py --combine --out /tmp/<id>_ingest
-backend/.venv/bin/python backend/scripts/import_video_json.py /tmp/<id>_ingest/segments.json --dry-run
-backend/.venv/bin/python backend/scripts/import_video_json.py /tmp/<id>_ingest/segments.json
-backend/.venv/bin/python backend/scripts/embed_posts.py --continuous --receipt /tmp/<id>_ingest/segments.import-receipt.json
+# 4. combine, validate, import from permanent output/video_ingest/<id>/, embed, merge matrix
+backend/.venv/bin/python backend/scripts/ingest_video.py --combine --out output/video_ingest/<id>
+backend/.venv/bin/python backend/scripts/import_video_json.py output/video_ingest/<id>/segments.json --dry-run
+backend/.venv/bin/python backend/scripts/import_video_json.py output/video_ingest/<id>/segments.json
+backend/.venv/bin/python backend/scripts/embed_posts.py --continuous --receipt output/video_ingest/<id>/segments.import-receipt.json
+/usr/local/bin/bh-matrix-merge.py --video-id <id> --apply
+backend/.venv/bin/python backend/scripts/video_hub_index.py --write
 ```
 
-После подтверждения `searchable` пересобери Матрицу по шагу 0.4 руководства
-оператора и обнови индекс видео по шагу 0.0. Импорт и индексация здесь относятся
+После подтверждения `searchable` обнови Матрицу **через `bh-matrix-merge.py`**
+(НЕ перезаписывай рабочий файл полной пересборкой `build_video_matrix.py`) по шагу
+0.4 руководства оператора и обнови индекс видео по шагу 0.0. Импорт и индексация здесь относятся
 к staging; выпуск в production — отдельная операция по
 [operations](../operations.md).
 
@@ -61,7 +64,7 @@ cd ~/apps/experts-panel/dev
 > **Важно:** блок выше — историческая команда на термированную VM. Сейчас
 > `deploy_video.sh` не запускается: production DB нет. Импорт в staging-БД
 > `aspire` делает `backend/scripts/import_video_json.py`, эмбеддинги —
-> `embed_posts.py --continuous`, матрица — `bh-ingest matrix`.
+> `embed_posts.py --continuous`, матрица — `/usr/local/bin/bh-matrix-merge.py --video-id <id> --apply` (`bh-ingest matrix` пишет только копию для инспекции).
 
 > **Важно:** `deploy_video.sh` сам по себе **не вызывает LLM** для разметки.
 > Он импортирует готовый JSON в staging SQLite и выкатывает обновлённую БД.

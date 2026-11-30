@@ -542,6 +542,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--panel-matrix", type=Path, default=DEFAULT_PANEL_MATRIX)
     parser.add_argument("--ingest-root", type=Path, default=DEFAULT_INGEST_ROOT)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
+    parser.add_argument("--allow-shrink", action="store_true",
+                        help="Explicitly allow overwriting an existing matrix with fewer videos/segments")
     parser.add_argument("--quiet", action="store_true")
     return parser.parse_args()
 
@@ -559,6 +561,26 @@ def main() -> int:
 
     json_path = args.output_dir / "video_matrix.json"
     md_path = args.output_dir / "video_matrix.md"
+    if json_path.exists() and not args.allow_shrink:
+        try:
+            existing = read_json(json_path)
+            old_sum = existing.get("summary") or {}
+            old_v = int(old_sum.get("ingested_video_count") or 0)
+            old_s = int(old_sum.get("ingested_segment_count") or 0)
+            new_v = int(matrix["summary"].get("ingested_video_count") or 0)
+            new_s = int(matrix["summary"].get("ingested_segment_count") or 0)
+            if new_v < old_v or new_s < old_s:
+                print(
+                    f"ERROR: refusing to shrink existing {json_path} "
+                    f"(videos {old_v} -> {new_v}, segments {old_s} -> {new_s}). "
+                    f"Use /usr/local/bin/bh-matrix-merge.py --video-id <id> --apply "
+                    f"to merge new videos without losing historical entries without receipts "
+                    f"(or pass --output-dir <tmp> / --allow-shrink explicitly).",
+                    file=sys.stderr,
+                )
+                return 2
+        except Exception:
+            pass
     write_json(json_path, matrix)
     md_path.parent.mkdir(parents=True, exist_ok=True)
     md_path.write_text(render_markdown(matrix), encoding="utf-8")

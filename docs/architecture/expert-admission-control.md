@@ -1452,7 +1452,7 @@ tool tours; `durable_share` is the main sorting signal after topic.
 | `output/video_admission/<id>/` | Probe artifacts: transcripts, scout runs. |
 | `output/video_admission/video_matrix/video_matrix.{md,json}` | Generated matrix; rebuild at **every** ingest, not by hand. |
 
-Generation: `backend/.venv/bin/python backend/scripts/build_video_matrix.py`
+Update on `aspire`: `/usr/local/bin/bh-matrix-merge.py --video-id <id> --apply` (merges into existing matrix without losing 15 historical videos that lack receipts; `backend/scripts/build_video_matrix.py` refuses to shrink an existing matrix without `--allow-shrink` and is used with `--output-dir <tmp>` for inspection).
 (deterministic aggregation of the log + `topic_id` ingest artifacts + panel
 matrix experts; no LLM calls). Workflow step: `docs/guides/video-hub-operator.md`
 0.4. A stale matrix is worse than none — a forgotten rebuild means a lying map.
