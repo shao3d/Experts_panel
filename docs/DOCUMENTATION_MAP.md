@@ -1,7 +1,7 @@
 # Карта Документации
 
 Status: Active
-Last updated: 2026-10-24
+Last updated: 2026-11-30
 
 Это навигационный слой проекта Experts Panel. Он должен отвечать на вопрос
 "куда смотреть?", а не пересказывать содержимое всех документов.
@@ -23,6 +23,7 @@ Last updated: 2026-10-24
 
 | Задача | Сначала читать | Потом, если нужно |
 | --- | --- | --- |
+| VideoHub: продолжить онбординг JOEY по приоритету (что сделано, очередь, окружение, команды), 2026-11-30 | `docs/plans/2026-11-30-videohub-ingest-continuation-starter.md` | `output/video_admission/PROBE_REPORT_2026-11-30.md`, `output/video_ingest/yb0RWQ0mbXg/INGEST.md`, `docs/guides/video-hub-operator.md` |
 | Reddit Search V2: почему отказывал, что внедрено и выкачено 18.10.2026 (dsh-движок всех ролей, фазы A–C, точность сравнений; замеры и открытые хвосты) | `docs/roadmap/2026-10-18-reddit-search-v2-fix-plan.md` | Причина в коде: `backend/src/services/reddit_evidence.py`, `reddit_synthesis_contract.py`; исходный аудит: `docs/quality/2026-10-02-reddit-v2-audit.md` |
 | Reddit: какие каналы сбора существуют вне OAuth-поиска (Arctic Shift, PullPush, Brave, Exa, дампы) и что из этого мертво, 2026-10-18 | `docs/research/2026-10-18-reddit-retrieval-channels.md` | План и замер по каналам: `docs/roadmap/2026-10-18-reddit-search-v2-fix-plan.md` (раздел 0.5) |
 | VideoHub: октябрьская волна (пробация 47 роликов, онбординг LOUE/0trU/5HYY, батч-ремонт 604 кадров Stage 1), 2026-10-19 | `docs/quality/2026-10-19-video-hub-october-wave-and-frame-repair.md` | Вердикты: `output/video_admission/admission_log.json` + `output/video_admission/PROBE_REPORT_2026-10-17.md`; порядок и процедуры: `docs/guides/video-hub-operator.md`, `docs/architecture/expert-admission-control.md` §16; актуальный watchlist: `docs/roadmap/video-hub-scaling.md` |
