@@ -3,9 +3,9 @@
 **Created:** 2026-03-28
 **Status:** Active Roadmap (query-time side; P2/P3/P5/P4/N2 closed — see the
 priority table and "Review fixes")
-**Last updated:** 2026-10-24
-**Current State (2026-10-24):** актуальный состав — в
-[генерируемом индексе](../video-hub-index.md) (34 видео / 829 сегментов);
+**Last updated:** 2026-11-30
+**Current State (2026-11-30):** актуальный состав — в
+[генерируемом индексе](../video-hub-index.md) (35 видео / 853 сегмента);
 разбор автора JOEY, чистка лейбла и очередь — в
 [плане](../plans/2026-10-24-joey-author-cleanup-starter.md).
 
@@ -82,6 +82,8 @@ JOEY, 2026-10-24: втянуты `r2UTG2ZyZTU` (15 сегментов, scoped 0�
 `ZkI0ffqr6-0` (10 сегментов, full); три ранее одобренных (`yb0RWQ0mbXg`,
 `Sd1MpkDUNzo`, `5HQwoEZ41G8`) отложены владельцем до отдельной команды.
 Разбор и журнал — в [плане](../plans/2026-10-24-joey-author-cleanup-starter.md).
+JOEY, 2026-11-30: втянут `yb0RWQ0mbXg` (24 сегмента, full, receipt `searchable`);
+`Sd1MpkDUNzo` и `5HQwoEZ41G8` остаются отложенными.
 
 Волна уточнила вердикты прежних кандидатов (без инджеста): `3LekYT1rKoc` и
 `gr9fEEKrO5Y` теперь `ingest_scoped` (P3) вместо waitlist; `kOoC3yhUyDQ` подтверждён

@@ -2,7 +2,7 @@
 
 Автогенерация: `backend/.venv/bin/python backend/scripts/video_hub_index.py --write`
 Проверка дубликата перед ingest: `backend/.venv/bin/python backend/scripts/video_hub_index.py --check <url|id>`
-Источник: `aspire:/srv/bh/Experts_panel/backend/data/experts.db` (staging-БД; production сейчас не развёрнут).
+Источник: `/srv/bh/Experts_panel/backend/data/experts.db` (staging-БД; после data release совпадает с продом).
 
 ## AI Samson
 
@@ -49,6 +49,7 @@
 | `5dWgZDka3Ww` | Prompt Like a Director, Not a Prompt Engineer (updated Claude Skills for better prompting) | 22 | 2026-08-18 |
 | `ZkI0ffqr6-0` | if you were waiting on a sign, this is it (master doc with skills and prompts in description) | 10 | 2026-08-07 |
 | `fMU7Ku8ma4A` | the AI video explainer you were looking for (claude skills for better prompting in description) | 44 | 2026-08-02 |
+| `yb0RWQ0mbXg` | we've done it (AI video consistency) | 24 | 2026-07-08 |
 | `4TXaAnittHs` | these new Claude skills are saving me hundreds (skills and prompts in description) | 18 | 2026-05-27 |
 | `sVib0X-PvsY` | i burned 7,000 higgsfield credits so you don't have to (Free Prompt Guide) | 7 | 2026-04-21 |
 
@@ -83,4 +84,4 @@
 | `0d8pqU8JRrY` | How to Make 3D Animations With GPT 6 Astra (No Blender Needed) | 38 | 2026-09-19 |
 | `2b3Z4rW5VJc` | STOP Wasting Credits & Master Seedance 2.5 | 11 | 2026-08-21 |
 
-Итого: **34** видео, **829** сегментов.
+Итого: **35** видео, **853** сегментов.
