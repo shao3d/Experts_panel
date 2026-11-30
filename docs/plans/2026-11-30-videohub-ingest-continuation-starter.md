@@ -7,7 +7,7 @@
 
 ## 0. Если ты новая сессия — начни отсюда
 
-Владелец уже дал команду продолжать онбординг по приоритету. Твой первый ролик — **Topaz `5HQwoEZ41G8`** (полный, уже одобрен 08.10), если владелец не сказал иначе.
+Владелец уже дал команду продолжать онбординг по приоритету. **`5HQwoEZ41G8` втянут 2026-11-30** (см. раздел 1); следующий по очереди — **`r2K2ZvJio7I`** (Voice Sheet, `ingest_scoped` 351–750 с), но перед медиа нужно короткое подтверждение scoped-вердикта у владельца.
 
 1. Прочитай этот файл целиком.
 2. Проверь `git status` в репозитории.
@@ -19,10 +19,14 @@
 ## 1. Что уже сделано (2026-11-30)
 
 - `yb0RWQ0mbXg` (fashion, 13:55) втянут полностью: **24 сегмента, 45 кадров, 6 cells**, `scope=full`, receipt `searchable` 24/24, SHA `aff79049f5045a9f155eeb3a7a5c41b00f96e4b24f5c958bb91c817a40420530`.
-- Аудит разметки: исправлены 8 неточностей (6 маркеров/visual + 2 кадра вне диапазона); после правок — повторный combine/import/embed, receipt снова `searchable`.
-- Индекс: **35 видео / 853 сегмента**, JOEY — **9 / 181**. Матрица: **35 видео / 853 сегмента, 14 cells, 0 gap subdomains**; запись `yb0RWQ0mbXg` — `searchable`, 24 сегмента, 6 verified cells.
-- В `admission_log.json` у записи заполнены `cells`, `queue_status`, `segments_path`, `ingest_result`, `audit_note`.
-- В git закоммичены `a17b8ef` (запись `yb0RWQ0mbXg`, 35/853), `11636ac` (гард матрицы + `bh-matrix-merge.py`), а также этот starter и строка в `docs/DOCUMENTATION_MAP.md` (рабочее дерево чистое). Новые коммиты — только по команде владельца «зафиксируй».
+- `5HQwoEZ41G8` (Topaz, 8:00) втянут полностью: **20 сегментов, 44 кадра, 5 cells (11 сегментов с cells)**, `scope=full`, receipt `searchable` 20/20, SHA `5346f596321c920d9d6ce9c6af4a01839abb4773397703bf44de40ca52ffcc92`; `audit_frames.py` — 0 промахов, `coverage=declared_scope`, guard-тесты 40 passed.
+- Разметка перепроверена независимо тремя проходами: границы сегментов выровнены по ASR-блокам (были перекосы до 24 с), восстановлена потерянная реплика «Okay.» (317,54 с), снят ошибочный маркер 305 с (на кадре — talking head), добавлены кадры 315,1 и 325,1, дословность `content` сверена пословно (0,94–1,00). Итог: 20 сегментов, 44 кадра, 31 маркер, SHA `5346f596321c920d9d6ce9c6af4a01839abb4773397703bf44de40ca52ffcc92`; БД ↔ файл — 20/20 дословно (проверено через `show`).
+- Фактические cells Topaz: `hybrid_ai_vfx_pipeline` (8 сегментов), `multimodal_generation/compare_models_for_task` (1), `character_consistency` (3), `prompt_architecture` (2), `scene_blocking` (1). Предварительные `montage_language`/`multimodal_generation` из плана не подтвердились: монтажной темы в ролике нет, зато есть финишинг-пайплайн Topaz и Seedance-промпт с Frame Map.
+- **Фактчекинг 21:9:** утверждение «"21:9" в ролике нет» — ошибка прежней пробы. Свежий ASR и кадры подтверждают отдельную ветку 21:9: custom 5040×2160, bitrate constant 24. Ошибка возникла из-за поиска строки «21:9» в транскрипте, где она записана как «21x9».
+- Аудит разметки `yb0RWQ0mbXg`: исправлены 8 неточностей (6 маркеров/visual + 2 кадра вне диапазона); после правок — повторный combine/import/embed, receipt снова `searchable`.
+- Индекс: **36 видео / 873 сегмента**, JOEY — **10 / 201**. Матрица: **36 видео / 873 сегмента, 14 cells, 0 gap subdomains**; записи `yb0RWQ0mbXg` и `5HQwoEZ41G8` — `searchable`.
+- В `admission_log.json` у обеих записей заполнены `cells`, `queue_status`, `segments_path`, `ingest_result` (+ `audit_note` у fashion).
+- В git закоммичены `a17b8ef` (доки записи `yb0RWQ0mbXg`, 35/853), `11636ac` (гард матрицы + `bh-matrix-merge.py`), `6f103a7` (этот starter) и строка в `docs/DOCUMENTATION_MAP.md`. Правки 2026-11-30 по `5HQwoEZ41G8` в доках (`docs/plans/…`, `docs/roadmap/video-hub-scaling.md`, `docs/video-hub-index.md`) пока **не закоммичены** — ждут команды «зафиксируй». Каталог `output/` целиком в `.gitignore`: segments, receipt, матрица и `admission_log.json` живут только на `aspire` и в git не попадают.
 
 **Матрица: только слияние.** Обновлять `/usr/local/bin/bh-matrix-merge.py --video-id <id> [--apply]`. Полную пересборку `backend/scripts/build_video_matrix.py` на рабочем файле **не запускать**: гард откажет при уменьшении, а с `--allow-shrink` она потеряет 15 исторических видео без receipt'ов. Для инспекции — `--output-dir /tmp/...`.
 
@@ -30,8 +34,8 @@
 
 | # | Видео | Длит. | Формат | Чанки / часы | Гэпы и cells |
 |---|---|---|---|---|---|
-| 1 | `5HQwoEZ41G8` Topaz upscale | 8:00 | `ingest` full, одобрен 08.10 | 2 / 2–2.5 | Iris для лиц, Starlight precise, точные настройки (noise 2–3, recover detail, grain 70–80 / 1.5–1.8, input low quality, advanced auto tuning, 3840×2160, вход 720p). «21:9» в ролике нет. Cells: `montage_language`, `multimodal_generation` |
-| 2 | `r2K2ZvJio7I` Voice Sheet | 21:36 | `ingest_scoped` 05:51–12:30 (351–750 с), нужно одобрение | 2 / 2–3 | панграмма, voice sheet, эмоциональная матрица, двухпанельный эталон, «целые секунды»; эмотеги уже в корпусе. Cells: `emotion_and_voice_consistency`, `character_consistency`, `prompt_architecture` |
+| 1 | `5HQwoEZ41G8` Topaz upscale | 8:00 | ✅ `ingest` full втянут 2026-11-30 (20 сегментов / 44 кадра) | 2 / 2–2.5 | Iris для лиц, Starlight precise отдельной моделью, digital noise 2–3, recover detail 20, grain 74 / 1.5–1.8, input low quality, advanced auto tuning, 3840×2160, вход 720p; **21:9 есть**: custom 5040×2160 + bitrate constant 24. Cells: `hybrid_ai_vfx_pipeline`, `multimodal_generation/compare_models_for_task`, `character_consistency`, `prompt_architecture`, `scene_blocking` |
+| 2 (следующий) | `r2K2ZvJio7I` Voice Sheet | 21:36 | `ingest_scoped` 05:51–12:30 (351–750 с), нужно одобрение | 2 / 2–3 | панграмма, voice sheet, эмоциональная матрица, двухпанельный эталон, «целые секунды»; эмотеги уже в корпусе. Cells: `emotion_and_voice_consistency`, `character_consistency`, `prompt_architecture` |
 | 3 | `8g3Z1geC8BU` production guide | 36:40 | `ingest_scoped` 20:26–30:38 (1226–1838 с), нужно одобрение | 3 / 2–3 | 360°-проба локации, cut-on-action; element grid/2.39:1/24fps/30с — частично покрыты. Cells: `montage_language`, `scene_blocking`, `ai_video_direction` |
 | 4 | `s5lhrzcRNqc` credits/assets | 11:38 | `ingest_scoped` 05:41–09:12 (341–552 с), нужно одобрение | 1 / 1–2 | правило 30°, «не спорь с LLM»; draft/ассеты/стемы уже покрыты. Cells: `montage_language`, `prompt_architecture` |
 | 5 | `Sd1MpkDUNzo` Premiere plugin | 6:06 | `ingest` full, одобрен 08.10, низкий приоритет | 2 / 2–2.5 | reframe 1-клик + tracking, bg remove, upscale 4K/8K, draw-to-edit, 4–8 с; version_lock высокий + противоречие «плагина ещё нет». Cells: `montage_language`, `multimodal_generation` |
@@ -212,6 +216,8 @@ backend/.venv/bin/python backend/scripts/video_hub_index.py --write
 4. **Не обрезать мысль на границе чанка**: конец сегмента чанка 1 продолжается в чанке 2 с 300 с; не дублировать текст.
 5. **`visual` не должен противоречить кадру**: если на кадре интервью, не писать «3-panel».
 6. **Не верить ASR на брендах**: Seed Dance → Seedance, Higgs field → Higgsfield; цифры и промпты подтверждать по кадрам.
+7. **Искать факты с вариантами написания** (урок `5HQwoEZ41G8`): `21x9` в транскрипте и `21:9` в тексте — одно и то же. Поиск одной формой дал ложный вывод «в ролике этого нет»; перед отрицательным выводом проверяй `21x9`, `21:9`, `21/9`, `2.39`, «twenty one by nine».
+8. **Экранный кадр должен попадать и в сегмент, и в его смысл**: границу сегмента выравнивай по ASR-блоку и фактическому кадру (так `1012` начинается с 305,04 с, а не с 300, а `1010` — с 246,86 с), а не приклеивай кадр к чужому диапазону — `audit_frames.py` это ловит.
 
 ## 7. Приёмка (definition of done)
 
@@ -219,7 +225,7 @@ backend/.venv/bin/python backend/scripts/video_hub_index.py --write
 - Receipt: `status=searchable`, `indexed_segments == segments`, SHA файла совпадает с receipt.
 - `videos --json`: `scope` непустой, `coverage=declared_scope`, `segment_count` совпадает.
 - `video_hub_index.py --check` → `DUPLICATE`; guard-тесты 40 passed; Scout-прогон `completed` с deep-links.
-- Индекс обновлён, Матрица слита через `bh-matrix-merge.py` (35/853 + новый ролик, без потерь); запись в журнале заполнена; отчёт `output/video_ingest/<id>/INGEST.md` (по желанию, но полезно).
+- Индекс обновлён, Матрица слита через `bh-matrix-merge.py` (36/873 + новый ролик, без потерь); запись в журнале заполнена; отчёт `output/video_ingest/<id>/INGEST.md` (по желанию, но полезно).
 
 ## 8. Ограничения
 
@@ -232,9 +238,9 @@ backend/.venv/bin/python backend/scripts/video_hub_index.py --write
 
 ## 9. Первые шаги и что нужно от владельца
 
-1. Прочитать этот файл; проверить `git status` (рабочее дерево должно быть чистым; основной ингест, доки и этот starter уже в `main`).
+1. Прочитать этот файл; проверить `git status`. После ингеста `5HQwoEZ41G8` в рабочем дереве незакоммичены правки доков (starter, план JOEY, roadmap, индекс) — они ждут команды «зафиксируй»; сам `output/` (журнал, segments, receipt, матрица) вне git и живёт только на `aspire`.
 2. Качать медиа напрямую с VM через WARP (раздел 3.2); туннель на Мак (раздел 3.3) просить у владельца только как fallback при 429/bot-check.
-3. Подтвердить старт с `5HQwoEZ41G8`; дубль-чек → медиа → Stage 1.
-4. Для `r2K2ZvJio7I`, `8g3Z1geC8BU`, `s5lhrzcRNqc` — короткое подтверждение scoped-вердикта перед ingest.
-5. Матрица обновляется только `bh-matrix-merge.py`; полную пересборку не запускать — она не должна уменьшать 35/853.
+3. Следующий ролик — `r2K2ZvJio7I` (Voice Sheet, scoped 351–750 с). Сначала подтверди scoped-вердикт у владельца, потом режь медиа и втягивай.
+4. Для `8g3Z1geC8BU` и `s5lhrzcRNqc` — тоже короткое подтверждение scoped-вердикта перед ingest.
+5. Матрица обновляется только `bh-matrix-merge.py`; полную пересборку не запускать — она не должна уменьшать 36/873.
 6. Коммит документов — только по «зафиксируй».

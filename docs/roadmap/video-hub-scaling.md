@@ -5,7 +5,7 @@
 priority table and "Review fixes")
 **Last updated:** 2026-11-30
 **Current State (2026-11-30):** актуальный состав — в
-[генерируемом индексе](../video-hub-index.md) (35 видео / 853 сегмента);
+[генерируемом индексе](../video-hub-index.md) (36 видео / 873 сегмента);
 разбор автора JOEY, чистка лейбла и очередь — в
 [плане](../plans/2026-10-24-joey-author-cleanup-starter.md).
 
