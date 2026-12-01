@@ -130,16 +130,85 @@ def _cutoff_iso(recent_days: int | None) -> str | None:
     return cutoff.strftime("%Y-%m-%d %H:%M:%S")
 
 
+KNOWN_ASPECT_RATIOS = {
+    ("21", "9"), ("16", "9"), ("9", "16"), ("4", "3"), ("3", "4"),
+    ("3", "2"), ("2", "3"), ("1", "1"), ("4", "5"), ("5", "4"),
+    ("16", "10"), ("2", "1"),
+}
+ASPECT_COLON_RE = re.compile(r"(?<![A-Za-z0-9_])(\d{1,2})\s*:\s*(\d{1,2})(?![A-Za-z0-9_])")
+ASPECT_X_RE = re.compile(r"(?<![A-Za-z0-9_])(\d{1,2})\s*[xXхХ×]\s*(\d{1,2})(?![A-Za-z0-9_])")
+FTS_COMPOUND_SYNONYMS: tuple[tuple[str, str], ...] = (
+    ("voicesheet", "voice sheet"),
+    ("lipsync", "lip sync"),
+    ("keyframe", "key frame"),
+    ("storyboard", "story board"),
+    ("firstframe", "first frame"),
+    ("lastframe", "last frame"),
+    ("endframe", "end frame"),
+    ("startframe", "start frame"),
+    ("controlnet", "control net"),
+    ("styleframe", "style frame"),
+    ("faceswap", "face swap"),
+    ("charactersheet", "character sheet"),
+    ("text2video", "text to video"),
+    ("img2vid", "image to video"),
+    ("img2img", "image to image"),
+)
+
+
+def _expand_fts_query(query: str) -> str:
+    """Expand spelling variants that FTS5 tokenizes differently (e.g. 21:9/21x9,
+    voicesheet/voice sheet) without introducing Russian wildcard stemming.
+    """
+    extras: list[str] = []
+
+    def _replace_colon(match: re.Match[str]) -> str:
+        a, b = match.group(1), match.group(2)
+        if (a, b) in KNOWN_ASPECT_RATIOS:
+            extras.append(f'"{a} {b}"')
+            return f"{a}x{b}"
+        return match.group(0)
+
+    expanded = ASPECT_COLON_RE.sub(_replace_colon, query)
+    for match in ASPECT_X_RE.finditer(expanded):
+        a, b = match.group(1), match.group(2)
+        if (a, b) in KNOWN_ASPECT_RATIOS:
+            extras.append(f"{a}x{b}")
+            extras.append(f'"{a} {b}"')
+
+    lowered = expanded.lower()
+    for compound, spaced in FTS_COMPOUND_SYNONYMS:
+        spaced_re = re.compile(
+            r"\b" + r"[\s\-]+".join(re.escape(part) for part in spaced.split()) + r"\b",
+            re.IGNORECASE,
+        )
+        compound_re = re.compile(r"\b" + re.escape(compound) + r"\b", re.IGNORECASE)
+        if compound_re.search(lowered):
+            extras.append(f'"{spaced}"')
+        elif spaced_re.search(lowered):
+            extras.append(f'"{spaced}"')
+            extras.append(compound)
+
+    if not extras:
+        return expanded
+    return expanded + " OR " + " OR ".join(dict.fromkeys(extras))
+
+
 def _fts_search(
     conn: sqlite3.Connection,
     query: str,
     expert_ids: list[str],
     cutoff_iso: str | None,
     top_k: int,
+    *,
+    allowed_post_ids: set[int] | None = None,
 ) -> tuple[list[tuple[int, str, float, str | None]], str | None]:
     from src.services.fts5_retrieval_service import sanitize_fts5_query
 
-    match_query = sanitize_fts5_query(query)
+    if allowed_post_ids is not None and not allowed_post_ids:
+        return [], None
+
+    match_query = sanitize_fts5_query(_expand_fts_query(query))
     if not match_query:
         return [], "fts_query_empty_after_sanitize"
 
@@ -157,28 +226,32 @@ def _fts_search(
     if cutoff_iso:
         sql += " AND f.created_at >= ?"
         params.append(cutoff_iso)
+    python_filter = False
+    if allowed_post_ids is not None:
+        if len(allowed_post_ids) <= 5000:
+            id_placeholders = ",".join("?" for _ in allowed_post_ids)
+            sql += f" AND f.rowid IN ({id_placeholders})"
+            params.extend(sorted(allowed_post_ids))
+        else:
+            python_filter = True
     sql += " ORDER BY f.rank LIMIT ?"
-    params.append(top_k)
+    params.append(top_k if not python_filter else max(top_k * 10, 1000))
 
     try:
         rows = conn.execute(sql, params).fetchall()
     except sqlite3.OperationalError as exc:
         return [], f"fts_error: {exc}"
-    return [
+    out = [
         (int(pid), str(snip), float(rank), created_at)
         for pid, snip, rank, created_at in rows
-    ], None
+        if not python_filter or int(pid) in allowed_post_ids
+    ]
+    return out[:top_k], None
 
 
-def _vector_search(
-    conn: sqlite3.Connection,
-    query: str,
-    expert_ids: list[str],
-    cutoff_iso: str | None,
-    top_k: int,
-) -> tuple[list[tuple[int, float, str | None]], str | None]:
+def _embed_query(query: str) -> tuple[bytes | None, str | None]:
     if sqlite_vec is None:
-        return [], "sqlite_vec_unavailable"
+        return None, "sqlite_vec_unavailable"
 
     from src.services.embedding_service import EmbeddingService
 
@@ -188,16 +261,41 @@ def _vector_search(
         service = EmbeddingService(request_timeout=15, max_retry_attempts=2)
         embedding = asyncio.run(service.embed_query(query))
     except Exception as exc:  # noqa: BLE001 - degrade to FTS-only
-        return [], f"embedding_failed: {type(exc).__name__}"
+        return None, f"embedding_failed: {type(exc).__name__}"
+    return sqlite_vec.serialize_float32(embedding), None
+
+
+def _vector_search(
+    conn: sqlite3.Connection,
+    query: str,
+    expert_ids: list[str],
+    cutoff_iso: str | None,
+    top_k: int,
+    *,
+    precomputed_vector: bytes | None = None,
+    allowed_post_ids: set[int] | None = None,
+) -> tuple[list[tuple[int, float, str | None]], str | None]:
+    if sqlite_vec is None:
+        return [], "sqlite_vec_unavailable"
+    if allowed_post_ids is not None and not allowed_post_ids:
+        return [], None
+
+    if precomputed_vector is not None:
+        vector = precomputed_vector
+    else:
+        vector, embed_warning = _embed_query(query)
+        if vector is None:
+            return [], embed_warning
 
     try:
         conn.enable_load_extension(True)
         sqlite_vec.load(conn)
     except (AttributeError, sqlite3.OperationalError) as exc:
         return [], f"sqlite_vec_load_failed: {type(exc).__name__}"
-    vector = sqlite_vec.serialize_float32(embedding)
 
-    per_expert = top_k
+    # When narrowing video_hub by author/cell, fetch a wider KNN slice before
+    # intersecting with the allowed post IDs so relevant segments are not crowded out.
+    per_expert = max(top_k, 400) if allowed_post_ids is not None else top_k
     rows: list[tuple[int, float, str | None]] = []
     errors: list[str] = []
     for expert_id in expert_ids:
@@ -210,10 +308,12 @@ def _vector_search(
             sql += " AND created_at >= ?"
             params.append(cutoff_iso)
         try:
-            rows.extend(
-                (int(post_id), float(distance), created_at)
-                for post_id, distance, created_at in conn.execute(sql, params).fetchall()
-            )
+            fetched = conn.execute(sql, params).fetchall()
+            for post_id, distance, created_at in fetched:
+                pid = int(post_id)
+                if allowed_post_ids is not None and pid not in allowed_post_ids:
+                    continue
+                rows.append((pid, float(distance), created_at))
         except sqlite3.OperationalError as exc:
             errors.append(f"{expert_id}: {exc}")
     warning = "; ".join(f"vector_partial_error: {item}" for item in errors) or None
@@ -395,23 +495,80 @@ def _video_fields(media_metadata: Any) -> dict[str, Any]:
     )
     if meta.get("context_bridge"):
         fields["editorial_context_bridge"] = meta["context_bridge"]
-    for name in ("original_author", "published_at", "duration_seconds", "scope", "scope_range_s", "segment_id"):
+    for name in ("original_author", "original_author_id", "published_at", "duration_seconds", "scope", "scope_range_s", "segment_id"):
         if name in meta:
             fields[name] = meta[name]
+    cells = meta.get("matrix_cells")
+    if isinstance(cells, list):
+        cleaned_cells = [str(cell).strip() for cell in cells if isinstance(cell, str) and cell.strip()]
+        if cleaned_cells:
+            fields["matrix_cells"] = cleaned_cells
     return fields
 
 
-def _video_posts(conn: sqlite3.Connection, video_id: str | None = None) -> list[dict]:
+def _norm_filter(value: str) -> str:
+    return re.sub(r"[\s_]+", " ", value.strip().lower())
+
+
+def _video_matches_filters(
+    post: dict[str, Any], *, author: str | None = None, cell: str | None = None
+) -> bool:
+    if author:
+        needle = _norm_filter(author)
+        haystacks = [
+            post.get("original_author") or "",
+            post.get("author_name") or "",
+            post.get("original_author_id") or "",
+        ]
+        if not any(needle in _norm_filter(str(h)) for h in haystacks if h):
+            return False
+    if cell:
+        needle = cell.strip().lower()
+        cells = post.get("matrix_cells") or []
+        if not any(needle in str(c).lower() for c in cells):
+            return False
+    return True
+
+
+def _video_posts(
+    conn: sqlite3.Connection,
+    video_id: str | None = None,
+    *,
+    author: str | None = None,
+    cell: str | None = None,
+) -> list[dict]:
     """A small read-only catalog; no new index or database migration."""
     ids = [r[0] for r in conn.execute("SELECT post_id FROM posts WHERE expert_id='video_hub'")]
     posts = _fetch_posts(conn, ids).values()
-    return sorted((p for p in posts if p.get("video_id") and (not video_id or p["video_id"] == video_id)),
-                  key=lambda p: (p.get("video_timestamp_s", 0), p["telegram_message_id"]))
+    return sorted(
+        (
+            p for p in posts
+            if p.get("video_id")
+            and (not video_id or p["video_id"] == video_id)
+            and _video_matches_filters(p, author=author, cell=cell)
+        ),
+        key=lambda p: (p.get("video_timestamp_s", 0), p["telegram_message_id"]),
+    )
+
+
+def _matching_video_post_ids(
+    conn: sqlite3.Connection, *, author: str | None = None, cell: str | None = None
+) -> set[int]:
+    return {
+        int(p["post_id"])
+        for p in _video_posts(conn, author=author, cell=cell)
+        if p.get("post_id") is not None
+    }
 
 
 def cmd_videos(args: argparse.Namespace) -> int:
     with _connect(_resolve_db_path(_load_backend(), args.db)) as conn:
-        posts = _video_posts(conn, args.video_id)
+        posts = _video_posts(
+            conn,
+            args.video_id,
+            author=getattr(args, "author", None),
+            cell=getattr(args, "cell", None),
+        )
     videos: dict[str, dict] = {}
     for post in posts:
         record = videos.setdefault(post["video_id"], {
@@ -423,9 +580,16 @@ def cmd_videos(args: argparse.Namespace) -> int:
             "segment_count": 0, "first_keyframe_s": post.get("video_timestamp_s"),
             "last_keyframe_s": post.get("video_timestamp_s"),
             "coverage_note": post.get("coverage_note"),
+            "_cells": set(),
         })
         record["segment_count"] += 1
         record["last_keyframe_s"] = post.get("video_timestamp_s")
+        for cell_id in post.get("matrix_cells") or []:
+            record["_cells"].add(cell_id)
+    for record in videos.values():
+        cells = sorted(record.pop("_cells"))
+        if cells:
+            record["matrix_cells"] = cells
     offset = max(0, args.cursor or 0)
     ordered = sorted(videos.values(), key=lambda v: v["video_id"])
     selected = ordered[offset:offset + MAX_DIGEST_WINDOW]
@@ -460,6 +624,7 @@ def _fetch_posts(conn: sqlite3.Connection, post_ids: list[int]) -> dict[int, dic
         media_metadata,
     ) in rows:
         result[int(post_id)] = {
+            "post_id": int(post_id),
             "source_key": f"{expert_id}:{telegram_message_id}",
             "expert_id": expert_id,
             "telegram_message_id": telegram_message_id,
@@ -517,59 +682,101 @@ def cmd_experts(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_search(args: argparse.Namespace) -> int:
-    if not args.query.strip():
-        print("error: query must not be empty", file=sys.stderr)
-        return 2
-    backend_dir = _load_backend()
-    from src import config
+SEARCH_CARD_FIELDS = {
+    "source_key", "author_name", "created_at", "found_by", "chars", "snippet",
+    "video_id", "video_title", "video_timestamp_s", "published_at",
+    "scope", "coverage", "timestamp_kind", "matrix_cells",
+}
 
-    db_path = _resolve_db_path(backend_dir, args.db)
-    limit = max(1, min(args.limit, MAX_LIMIT))
-    cutoff = _cutoff_iso(args.recent_days)
 
-    with _connect(db_path) as conn:
-        try:
-            expert_ids, unknown_experts = _expert_ids(conn, args.experts, args.group)
-        except ValueError as exc:
-            print(f"error: {exc}", file=sys.stderr)
-            return 2
-        warnings: list[str] = []
-        if unknown_experts:
-            warnings.append(f"unknown_experts: {','.join(unknown_experts)}")
-        if not expert_ids:
-            warnings.append("no_known_experts_selected")
-        try:
-            now = _parse_now(args.now)
-        except ValueError as exc:
-            print(f"error: {exc}", file=sys.stderr)
-            return 2
-        fts_rows, fts_warning = _fts_search(conn, args.query, expert_ids, cutoff, FTS_CANDIDATES)
-        if fts_warning:
-            warnings.append(fts_warning)
-        vector_rows: list[tuple[int, float, str | None]] = []
-        if args.no_vector:
-            warnings.append("vector_skipped_by_flag")
+def _compact_search_cards(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        {key: value for key, value in item.items() if key in SEARCH_CARD_FIELDS}
+        for item in results
+    ]
+
+
+def _run_scoped_search(
+    conn: sqlite3.Connection,
+    *,
+    query: str,
+    expert_ids: list[str],
+    cutoff: str | None,
+    now: datetime,
+    freshness: str,
+    limit: int,
+    offset: int,
+    no_vector: bool,
+    diversity: bool,
+    rrf_k: int,
+    precomputed_vector: bytes | None = None,
+    embed_warning: str | None = None,
+    allowed_post_ids: set[int] | None = None,
+) -> dict[str, Any]:
+    warnings: list[str] = []
+    if not expert_ids:
+        warnings.append("no_known_experts_selected")
+        return {
+            "status": "partial",
+            "warnings": warnings,
+            "retrieval_stats": leg_stats([], []),
+            "candidate_pool_size": 0,
+            "next_cursor": None,
+            "results": [],
+        }
+
+    if allowed_post_ids is not None and not allowed_post_ids:
+        return {
+            "status": "completed",
+            "warnings": warnings,
+            "retrieval_stats": leg_stats([], []),
+            "candidate_pool_size": 0,
+            "next_cursor": None,
+            "results": [],
+        }
+
+    if allowed_post_ids is None:
+        fts_rows, fts_warning = _fts_search(conn, query, expert_ids, cutoff, FTS_CANDIDATES)
+    else:
+        fts_rows, fts_warning = _fts_search(
+            conn, query, expert_ids, cutoff, FTS_CANDIDATES, allowed_post_ids=allowed_post_ids
+        )
+    if fts_warning:
+        warnings.append(fts_warning)
+
+    vector_rows: list[tuple[int, float, str | None]] = []
+    if no_vector:
+        warnings.append("vector_skipped_by_flag")
+    elif embed_warning:
+        warnings.append(embed_warning)
+    else:
+        if precomputed_vector is None and allowed_post_ids is None:
+            vector_rows, vector_warning = _vector_search(conn, query, expert_ids, cutoff, VECTOR_TOP_K)
         else:
             vector_rows, vector_warning = _vector_search(
-                conn, args.query, expert_ids, cutoff, VECTOR_TOP_K
+                conn,
+                query,
+                expert_ids,
+                cutoff,
+                VECTOR_TOP_K,
+                precomputed_vector=precomputed_vector,
+                allowed_post_ids=allowed_post_ids,
             )
-            if vector_warning:
-                warnings.append(vector_warning)
+        if vector_warning:
+            warnings.append(vector_warning)
 
-        fts_ids = _rank_fts(fts_rows, now, args.freshness)
-        vector_ids = _rank_vector(vector_rows, now, args.freshness)[:VECTOR_TOP_K]
-        pool = _candidate_pool(fts_ids, vector_ids, vector_rows, config.HYBRID_RRF_K)
-        offset = max(0, getattr(args, "cursor", 0))
-        merged = pool[offset:offset+limit]
-        posts = _fetch_posts(conn, pool if getattr(args, "diversity", False) else merged)
+    fts_ids = _rank_fts(fts_rows, now, freshness)
+    vector_ids = _rank_vector(vector_rows, now, freshness)[:VECTOR_TOP_K]
+    pool = _candidate_pool(fts_ids, vector_ids, vector_rows, rrf_k)
+    merged = pool[offset : offset + limit]
+    posts = _fetch_posts(conn, pool if diversity else merged)
 
     fts_snippets = {post_id: snip for post_id, snip, _, _ in fts_rows}
     # Anti-monoculture: only meaningful when the scope spans several experts.
-    if len(expert_ids) > 1 and getattr(args, "diversity", False) and merged:
+    if len(expert_ids) > 1 and diversity and merged:
         expert_by_post = {pid: p["expert_id"] for pid, p in posts.items()}
         pool = diversify(pool, expert_by_post)
-        merged = pool[offset:offset+limit]
+        merged = pool[offset : offset + limit]
     found_by: dict[int, list[str]] = {}
     for post_id in fts_ids:
         found_by.setdefault(post_id, []).append("fts")
@@ -582,7 +789,7 @@ def cmd_search(args: argparse.Namespace) -> int:
         if not post:
             continue
         snippet = fts_snippets.get(post_id) or _excerpt(post["message_text"])
-        item = {
+        item: dict[str, Any] = {
             "source_key": post["source_key"],
             "expert_id": post["expert_id"],
             "created_at": post["created_at"],
@@ -597,31 +804,222 @@ def cmd_search(args: argparse.Namespace) -> int:
         item["author_name"] = post["author_name"]
         item.update({key: value for key, value in post.items() if key in {
             "video_id", "original_author", "timestamp_kind", "coverage", "scope", "scope_range_s",
-            "segment_start_s", "segment_end_s", "published_at", "duration_seconds",
+            "segment_start_s", "segment_end_s", "published_at", "duration_seconds", "matrix_cells",
         }})
         results.append(item)
+
+    degraded = any(w != "vector_skipped_by_flag" for w in warnings)
+    return {
+        "status": "partial" if degraded else "completed",
+        "warnings": warnings,
+        "retrieval_stats": leg_stats(fts_ids, vector_ids),
+        "candidate_pool_size": len(pool),
+        "next_cursor": offset + len(merged) if offset + len(merged) < len(pool) else None,
+        "results": results,
+    }
+
+
+def _search_lessons_section(query: str, limit: int) -> tuple[dict[str, Any], str | None]:
+    from owner_lessons import list_lessons, search as search_lessons
+
+    try:
+        hits = search_lessons(query, limit=limit, cursor=0)
+        toc = list_lessons()
+    except (FileNotFoundError, ValueError) as exc:
+        return (
+            {"status": "error", "error": "lesson_store_unavailable", "message": str(exc)},
+            f"lesson_store_unavailable: {exc}",
+        )
+    return (
+        {
+            "status": "completed",
+            "total_matches": hits["total"],
+            "next_cursor": hits["next_cursor"],
+            "results": hits["posts"],
+            "toc_total": toc["total"],
+            "toc_truncated": toc["toc_truncated"],
+            "toc": toc["lessons"],
+        },
+        None,
+    )
+
+
+def cmd_lessons(args: argparse.Namespace) -> int:
+    from owner_lessons import list_lessons
+
+    try:
+        result = list_lessons()
+    except (FileNotFoundError, ValueError) as exc:
+        result = {"status": "error", "error": "lesson_store_unavailable", "message": str(exc)}
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        if result["status"] != "completed":
+            print(f"# error: {result.get('message')}")
+            return 2
+        print(f"# owner lessons: {result['total']}")
+        for item in result["lessons"]:
+            print(f"- {item['source_key']} [{item['created_at']}] ({item['project']} {item['lesson']}) {item['title']}")
+    return 0 if result["status"] == "completed" else 2
+
+
+def cmd_search(args: argparse.Namespace) -> int:
+    if not args.query.strip():
+        print("error: query must not be empty", file=sys.stderr)
+        return 2
+    backend_dir = _load_backend()
+    from src import config
+
+    db_path = _resolve_db_path(backend_dir, args.db)
+    limit = max(1, min(args.limit, MAX_LIMIT))
+    cutoff = _cutoff_iso(args.recent_days)
+    offset = max(0, getattr(args, "cursor", 0))
+    diversity = getattr(args, "diversity", False)
+    scope = getattr(args, "scope", None)
+    author_filter = getattr(args, "author", None)
+    cell_filter = getattr(args, "cell", None)
+
+    try:
+        now = _parse_now(args.now)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    if scope == "default":
+        if author_filter or cell_filter:
+            print("error: --author and --cell cannot be combined with --scope default; use --experts video_hub", file=sys.stderr)
+            return 2
+        with _connect(db_path) as conn:
+            try:
+                visual_ids, visual_unknown = _expert_ids(conn, None, "visual")
+            except ValueError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 2
+            vh_ids, vh_unknown = _expert_ids(conn, "video_hub", None)
+            precomputed_vector: bytes | None = None
+            embed_warning: str | None = None
+            if not args.no_vector and (visual_ids or vh_ids):
+                precomputed_vector, embed_warning = _embed_query(args.query)
+            visual_out = _run_scoped_search(
+                conn,
+                query=args.query,
+                expert_ids=visual_ids,
+                cutoff=cutoff,
+                now=now,
+                freshness=args.freshness,
+                limit=limit,
+                offset=offset,
+                no_vector=args.no_vector,
+                diversity=diversity,
+                rrf_k=config.HYBRID_RRF_K,
+                precomputed_vector=precomputed_vector,
+                embed_warning=embed_warning,
+            )
+            vh_out = _run_scoped_search(
+                conn,
+                query=args.query,
+                expert_ids=vh_ids,
+                cutoff=cutoff,
+                now=now,
+                freshness=args.freshness,
+                limit=limit,
+                offset=offset,
+                no_vector=args.no_vector,
+                diversity=False,
+                rrf_k=config.HYBRID_RRF_K,
+                precomputed_vector=precomputed_vector,
+                embed_warning=embed_warning,
+            )
+        lessons_out, lessons_warning = _search_lessons_section(args.query, limit=limit)
+        warnings: list[str] = []
+        if visual_unknown:
+            warnings.append(f"unknown_visual_experts: {','.join(visual_unknown)}")
+        if vh_unknown:
+            warnings.append(f"unknown_video_hub: {','.join(vh_unknown)}")
+        for w in [*visual_out["warnings"], *vh_out["warnings"]]:
+            if w not in warnings:
+                warnings.append(w)
+        if lessons_warning:
+            warnings.append(lessons_warning)
+        degraded = any(w != "vector_skipped_by_flag" for w in warnings)
+        if args.json:
+            visual_out["results"] = _compact_search_cards(visual_out["results"])
+            vh_out["results"] = _compact_search_cards(vh_out["results"])
+            payload = {
+                "status": "partial" if degraded else "completed",
+                "scope": "default",
+                "query": args.query,
+                "warnings": warnings,
+                "visual": visual_out,
+                "video_hub": vh_out,
+                "lessons": lessons_out,
+            }
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            if warnings:
+                print(f"# warnings: {'; '.join(warnings)}")
+            for label, section in (("visual", visual_out), ("video_hub", vh_out)):
+                stats = section["retrieval_stats"]
+                print(f"== {label} (candidates={section['candidate_pool_size']}, fts={stats['fts_ranked']}, vec={stats['vector_ranked']}) ==")
+                for item in section["results"]:
+                    print(f"- {item['source_key']} [{item['created_at']}] ({'+'.join(item['found_by'])}, {item['chars']} chars)\n  {item['snippet']}")
+            print(f"== lessons (matches={lessons_out.get('total_matches', 0)}, toc={lessons_out.get('toc_total', 0)}) ==")
+            for item in lessons_out.get("results", []):
+                print(f"- {item['source_key']} [{item['created_at']}] ({item['project']}) {item['title']}")
+        return 0
+
+    with _connect(db_path) as conn:
+        if (author_filter or cell_filter) and not args.experts and not args.group:
+            args_experts = "video_hub"
+        else:
+            args_experts = args.experts
+        try:
+            expert_ids, unknown_experts = _expert_ids(conn, args_experts, args.group)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        if (author_filter or cell_filter) and expert_ids != ["video_hub"]:
+            print("error: --author and --cell require video_hub scope", file=sys.stderr)
+            return 2
+        allowed_post_ids: set[int] | None = None
+        if author_filter or cell_filter:
+            allowed_post_ids = _matching_video_post_ids(conn, author=author_filter, cell=cell_filter)
+        section = _run_scoped_search(
+            conn,
+            query=args.query,
+            expert_ids=expert_ids,
+            cutoff=cutoff,
+            now=now,
+            freshness=args.freshness,
+            limit=limit,
+            offset=offset,
+            no_vector=args.no_vector,
+            diversity=diversity,
+            rrf_k=config.HYBRID_RRF_K,
+            allowed_post_ids=allowed_post_ids,
+        )
+
+    warnings = list(section["warnings"])
+    if unknown_experts:
+        warnings.insert(0, f"unknown_experts: {','.join(unknown_experts)}")
+    results = section["results"]
+    stats = section["retrieval_stats"]
+    pool_size = section["candidate_pool_size"]
+    next_cursor = section["next_cursor"]
 
     if args.json:
         degraded = any(w != "vector_skipped_by_flag" for w in warnings)
         # Search cards select what to read. Links and interval metadata belong
         # to show, which is still required before citing a primary source.
-        card_fields = {
-            "source_key", "author_name", "created_at", "found_by", "chars", "snippet",
-            "video_id", "video_title", "video_timestamp_s", "published_at",
-            "scope", "coverage", "timestamp_kind",
-        }
-        results = [{key: value for key, value in item.items() if key in card_fields}
-                   for item in results]
         print(json.dumps({"status": "partial" if degraded else "completed", "query": args.query, "warnings": warnings,
-                          "retrieval_stats": leg_stats(fts_ids, vector_ids), "candidate_pool_size": len(pool),
-                          "next_cursor": offset + len(merged) if offset + len(merged) < len(pool) else None,
-                          "results": results}, ensure_ascii=False, indent=2))
+                          "retrieval_stats": stats, "candidate_pool_size": pool_size,
+                          "next_cursor": next_cursor,
+                          "results": _compact_search_cards(results)}, ensure_ascii=False, indent=2))
     else:
         if warnings:
             print(f"# warnings: {'; '.join(warnings)}")
-        stats = leg_stats(fts_ids, vector_ids)
         print(f"# legs: fts={stats['fts_ranked']} vec={stats['vector_ranked']} overlap={stats['overlap']} jaccard={stats['jaccard']}")
-        print(f"# candidates={len(pool)} offset={offset} next_cursor={offset+len(merged) if offset+len(merged)<len(pool) else None}")
+        print(f"# candidates={pool_size} offset={offset} next_cursor={next_cursor}")
         for item in results:
             print(
                 f"- {item['source_key']} [{item['created_at']}] "
@@ -829,18 +1227,21 @@ def cmd_digest(args: argparse.Namespace) -> int:
             params.append(cutoff)
         offset = getattr(args, "cursor", None)
         offset = page * window if offset is None else max(0, offset)
-        if getattr(args, "video_id", None):
+        video_id = getattr(args, "video_id", None)
+        author_filter = getattr(args, "author", None)
+        cell_filter = getattr(args, "cell", None)
+        if video_id or author_filter or cell_filter:
             if expert_ids != ["video_hub"]:
-                print("error: video_id requires experts=video_hub", file=sys.stderr)
+                print("error: video_id/author/cell require experts=video_hub", file=sys.stderr)
                 return 2
-            videos = _video_posts(conn, args.video_id)
+            videos = _video_posts(conn, video_id, author=author_filter, cell=cell_filter)
             if cutoff:
                 videos = [p for p in videos if p["created_at"] >= cutoff]
             rows = [(p["telegram_message_id"], p["expert_id"], p["telegram_message_id"],
                      p["created_at"], p["message_text"], p["author_name"],
                      json.dumps({"type": "video_segment", "video_url": p.get("video_url"),
                                  "video_title": p.get("video_title"), "timestamp_seconds": p.get("video_timestamp_s"),
-                                 **{k: p[k] for k in ("scope", "scope_range_s", "published_at", "duration_seconds", "original_author", "timestamp_kind") if k in p}}))
+                                 **{k: p[k] for k in ("scope", "scope_range_s", "published_at", "duration_seconds", "original_author", "timestamp_kind", "matrix_cells") if k in p}}))
                     for p in videos[offset:offset+window+1]]
         else:
             sql += " ORDER BY created_at DESC, post_id DESC LIMIT ? OFFSET ?"
@@ -863,7 +1264,7 @@ def cmd_digest(args: argparse.Namespace) -> int:
             "content_chars": len(message_text or ""),
         }
         fields = _video_fields(media_metadata)
-        for key in ("video_id", "video_timestamp_s", "timestamp_kind", "coverage"):
+        for key in ("video_id", "video_timestamp_s", "timestamp_kind", "coverage", "matrix_cells"):
             if key in fields:
                 entry[key] = fields[key]
         if fields.get("video_title"):
@@ -974,8 +1375,13 @@ def build_parser() -> argparse.ArgumentParser:
     experts.add_argument("--json", action="store_true", help="Machine-readable JSON output")
     videos = subparsers.add_parser("videos", help="VideoHub catalog with authors, counts and coverage limits")
     videos.add_argument("--video-id", default=None)
+    videos.add_argument("--author", default=None, help="Filter VideoHub catalog by author substring (case-insensitive)")
+    videos.add_argument("--cell", default=None, help="Filter VideoHub catalog by matrix_cells substring (e.g. emotion_and_voice_consistency)")
     videos.add_argument("--cursor", type=int, default=0)
     videos.add_argument("--json", action="store_true")
+
+    lessons_cmd = subparsers.add_parser("lessons", help="Compact table of contents of all published owner lessons")
+    lessons_cmd.add_argument("--json", action="store_true", help="Machine-readable JSON output")
 
     search = subparsers.add_parser("search", help="Hybrid FTS5 + vector search over posts")
     search.add_argument("query", help="Search query (natural language or keywords)")
@@ -985,6 +1391,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--group",
         help="Canonical group name (tech, tech_business, visual); resolved from src/expert_groups.py",
     )
+    selection.add_argument(
+        "--scope",
+        choices=["default"],
+        help="Unified default search across visual + video_hub + owner lessons (with lessons TOC) in one call",
+    )
+    search.add_argument("--author", default=None, help="VideoHub filter: original author substring (case-insensitive)")
+    search.add_argument("--cell", default=None, help="VideoHub filter: matrix_cells substring (e.g. emotion_and_voice_consistency)")
     search.add_argument("--recent-days", type=int, default=None, help="Only posts newer than N days")
     search.add_argument("--limit", type=int, default=DEFAULT_LIMIT, help=f"Max results (default {DEFAULT_LIMIT}, max {MAX_LIMIT})")
     search.add_argument("--no-vector", action="store_true", help="FTS5 only, skip embeddings")
@@ -1024,6 +1437,8 @@ def build_parser() -> argparse.ArgumentParser:
     digest.add_argument("--page", type=int, default=0, help="Page number, 0-based")
     digest.add_argument("--cursor", type=int, default=None, help="Use next_cursor from the previous result")
     digest.add_argument("--video-id", default=None, help="Exact YouTube id, requires experts=video_hub")
+    digest.add_argument("--author", default=None, help="VideoHub author substring filter, requires experts=video_hub")
+    digest.add_argument("--cell", default=None, help="VideoHub matrix_cells substring filter, requires experts=video_hub")
     digest.add_argument("--json", action="store_true", help="Machine-readable JSON output")
 
     show = subparsers.add_parser("show", help="Show full source(s) with comments and linked context")
@@ -1044,6 +1459,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_experts(args)
     if args.command == "videos":
         return cmd_videos(args)
+    if args.command == "lessons":
+        return cmd_lessons(args)
     if args.command == "search":
         return cmd_search(args)
     if args.command == "lesson_search":

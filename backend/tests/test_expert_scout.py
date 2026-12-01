@@ -650,3 +650,137 @@ def test_digest_missing_expert_is_incomplete_scope(scout,show_conn,monkeypatch,c
     assert scout.cmd_digest(args)==0
     result=json.loads(capsys.readouterr().out)
     assert result['status']=='partial' and result['unknown_experts']==['missing_expert']
+
+
+def test_expand_fts_query_matches_aspect_ratios_and_compound_variants(scout):
+    from src.services.fts5_retrieval_service import sanitize_fts5_query
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE VIRTUAL TABLE posts_fts USING fts5(content, expert_id UNINDEXED, created_at UNINDEXED)")
+    conn.executemany(
+        "INSERT INTO posts_fts(rowid, content, expert_id, created_at) VALUES (?, ?, 'video_hub', '2026-10-01')",
+        [
+            (1, "Cinematic framing in 21:9 anamorphic aspect ratio"),
+            (2, "Export 21x9 crop for widescreen look"),
+            (3, "Build a voicesheet for consistent character delivery"),
+            (4, "Use a voice sheet and lip-sync workflow"),
+        ],
+    )
+    q_ratio_colon = sanitize_fts5_query(scout._expand_fts_query("21:9"))
+    q_ratio_x = sanitize_fts5_query(scout._expand_fts_query("21x9"))
+    q_quoted_ratio = sanitize_fts5_query(scout._expand_fts_query('"aspect ratio 21:9"'))
+    ids_colon = {r[0] for r in conn.execute("SELECT rowid FROM posts_fts WHERE posts_fts MATCH ?", (q_ratio_colon,))}
+    ids_x = {r[0] for r in conn.execute("SELECT rowid FROM posts_fts WHERE posts_fts MATCH ?", (q_ratio_x,))}
+    ids_quoted = {r[0] for r in conn.execute("SELECT rowid FROM posts_fts WHERE posts_fts MATCH ?", (q_quoted_ratio,))}
+    assert ids_colon == {1, 2}
+    assert ids_x == {1, 2}
+    assert ids_quoted == {1, 2}
+    assert q_quoted_ratio.count('"') % 2 == 0
+
+    q_vs = sanitize_fts5_query(scout._expand_fts_query("voicesheet"))
+    q_v_s = sanitize_fts5_query(scout._expand_fts_query("voice sheet"))
+    ids_vs = {r[0] for r in conn.execute("SELECT rowid FROM posts_fts WHERE posts_fts MATCH ?", (q_vs,))}
+    ids_v_s = {r[0] for r in conn.execute("SELECT rowid FROM posts_fts WHERE posts_fts MATCH ?", (q_v_s,))}
+    assert ids_vs == {3, 4}
+    assert ids_v_s == {3, 4}
+
+
+def test_videohub_author_and_cell_filters_on_videos_digest_and_search(scout, show_conn, monkeypatch, capsys):
+    show_conn.execute("CREATE TABLE expert_metadata (expert_id TEXT)")
+    show_conn.execute("INSERT INTO expert_metadata VALUES ('video_hub')")
+    show_conn.execute("CREATE VIRTUAL TABLE posts_fts USING fts5(message_text, expert_id UNINDEXED, created_at UNINDEXED)")
+    meta_joey = json.dumps({
+        "type": "video_segment",
+        "video_url": "https://youtu.be/joeyVid1234",
+        "timestamp_seconds": 90,
+        "video_title": "Voice Consistency Guide",
+        "original_author": "JOEY",
+        "original_author_id": "joey",
+        "matrix_cells": ["creative_multimodal/lipsync_dubbing/emotion_and_voice_consistency"],
+    })
+    show_conn.execute(
+        "INSERT INTO posts (post_id, expert_id, telegram_message_id, created_at, author_name, message_text, media_metadata) "
+        "VALUES (10, 'video_hub', 5010, '2026-10-10', 'JOEY', 'Use voicesheet for stable vocal delivery', ?)",
+        (meta_joey,),
+    )
+    show_conn.execute(
+        "INSERT INTO posts_fts(rowid, message_text, expert_id, created_at) VALUES (3, 'video segment text vocal', 'video_hub', '2026-08-21')"
+    )
+    show_conn.execute(
+        "INSERT INTO posts_fts(rowid, message_text, expert_id, created_at) VALUES (10, 'Use voicesheet for stable vocal delivery', 'video_hub', '2026-10-10')"
+    )
+    _mock_corpus(scout, monkeypatch, show_conn)
+
+    # videos --author & --cell
+    args = scout.build_parser().parse_args(["videos", "--author", "joey", "--cell", "emotion_and_voice_consistency", "--json"])
+    assert scout.cmd_videos(args) == 0
+    vids = json.loads(capsys.readouterr().out)["videos"]
+    assert len(vids) == 1 and vids[0]["video_id"] == "joeyVid1234"
+    assert vids[0]["matrix_cells"] == ["creative_multimodal/lipsync_dubbing/emotion_and_voice_consistency"]
+
+    # digest --experts video_hub --cell
+    args = scout.build_parser().parse_args(["digest", "--experts", "video_hub", "--cell", "emotion_and_voice_consistency", "--json"])
+    assert scout.cmd_digest(args) == 0
+    digest_posts = json.loads(capsys.readouterr().out)["posts"]
+    assert [p["source_key"] for p in digest_posts] == ["video_hub:5010"]
+
+    # search --cell auto-targets video_hub and narrows candidates
+    args = scout.build_parser().parse_args(["search", "vocal", "--cell", "emotion_and_voice_consistency", "--no-vector", "--json"])
+    assert scout.cmd_search(args) == 0
+    search_payload = json.loads(capsys.readouterr().out)
+    assert [r["source_key"] for r in search_payload["results"]] == ["video_hub:5010"]
+    assert search_payload["results"][0]["matrix_cells"] == ["creative_multimodal/lipsync_dubbing/emotion_and_voice_consistency"]
+
+
+def test_default_scope_search_uses_single_embedding_and_returns_three_sections(scout, show_conn, monkeypatch, capsys):
+    show_conn.execute("CREATE TABLE expert_metadata (expert_id TEXT)")
+    show_conn.executemany(
+        "INSERT INTO expert_metadata VALUES (?)",
+        [("strangedalle",), ("acidcrunch",), ("cgevent",), ("neyrograph",), ("iideyalogiya",), ("video_hub",)],
+    )
+    _mock_corpus(scout, monkeypatch, show_conn)
+
+    embed_calls = []
+    monkeypatch.setattr(scout, "_embed_query", lambda q: (embed_calls.append(q) or b"vec", None))
+    monkeypatch.setattr(
+        scout,
+        "_fts_search",
+        lambda conn, q, eids, cutoff, top_k: (
+            ([(1, "tg snip", -2.0, "2025-06-05")] if "acidcrunch" in eids else [(3, "vh snip", -2.0, "2026-08-21")]),
+            None,
+        ),
+    )
+    monkeypatch.setattr(
+        scout,
+        "_vector_search",
+        lambda conn, q, eids, cutoff, top_k, **kw: (
+            ([(1, 0.2, "2025-06-05")] if "acidcrunch" in eids else [(3, 0.3, "2026-08-21")]),
+            None,
+        ),
+    )
+    monkeypatch.setattr(
+        scout,
+        "_search_lessons_section",
+        lambda q, limit: (
+            {
+                "status": "completed",
+                "total_matches": 0,
+                "next_cursor": None,
+                "results": [],
+                "toc_total": 1,
+                "toc_truncated": False,
+                "toc": [{"source_key": "lesson:1", "project": "demo", "lesson": "L01", "title": "Camera lock", "created_at": "2026-10-01"}],
+            },
+            None,
+        ),
+    )
+
+    args = scout.build_parser().parse_args(["search", "camera", "--scope", "default", "--json"])
+    assert scout.cmd_search(args) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert embed_calls == ["camera"]  # single embedding call for both visual and video_hub
+    assert payload["status"] == "completed"
+    assert payload["scope"] == "default"
+    assert [r["source_key"] for r in payload["visual"]["results"]] == ["acidcrunch:2062"]
+    assert [r["source_key"] for r in payload["video_hub"]["results"]] == ["video_hub:825056013"]
+    assert payload["lessons"]["toc"][0]["source_key"] == "lesson:1"

@@ -116,8 +116,8 @@ def quote_in_sources(quote: str, sources: dict[str, str]) -> str:
     return "unverified"
 
 
-def bound_quote_status(answer: str, sources: dict[str, str], reads: dict | None = None) -> dict[str, str]:
-    results = {}
+def bound_quote_details(answer: str, sources: dict[str, str], reads: dict | None = None) -> list[dict[str, str | None]]:
+    details: list[dict[str, str | None]] = []
     for match in QUOTE_RE.finditer(answer):
         quote = next(q for q in match.groups() if q is not None).strip()
         boundary = answer.rfind("\n\n", 0, match.start())
@@ -144,15 +144,19 @@ def bound_quote_status(answer: str, sources: dict[str, str], reads: dict | None 
                 start = item_start
         candidates = list(KEY_RE.finditer(answer, start, end))
         if not candidates:
-            results[quote] = "unbound"
+            details.append({"quote": quote, "status": "unbound", "bound_key": None})
             continue
         nearest = min(candidates, key=lambda k: min(abs(k.start()-match.end()), abs(k.end()-match.start())))
         key = nearest.group(1)
         evidence = sources.get(key, "")
         if reads and re.search(r'комментар|comment|reply',answer[start:end],re.I):
             evidence = "\n".join(c.get('text','') for c in reads.get(key,{}).get('comments',[]) if c.get('is_author'))
-        results[quote] = quote_in_sources(quote, {key: evidence})
-    return results
+        details.append({"quote": quote, "status": quote_in_sources(quote, {key: evidence}), "bound_key": key})
+    return details
+
+
+def bound_quote_status(answer: str, sources: dict[str, str], reads: dict | None = None) -> dict[str, str]:
+    return {item["quote"]: str(item["status"]) for item in bound_quote_details(answer, sources, reads)}
 
 
 def loops_in_events(events: list[dict]) -> list[dict]:
@@ -193,24 +197,37 @@ def assess_answer(answer: str, events: list[dict] | None = None, *, lookup_unrea
     missing = sorted(k for k in keys if not sources.get(k,'').strip()) if lookup_unread else []
     unread = sorted(k for k in keys if events is not None and k not in reads)
     incomplete = sorted(k for k in keys if k in reads and not reads[k]['fully_read'])
+    incomplete_offsets = {
+        k: len(reads[k]['content'])
+        for k in incomplete
+        if not reads[k].get('conflict') and len(reads[k]['content']) < reads[k].get('content_chars', 0)
+    }
     quotes = extract_quotes(answer)
-    statuses = bound_quote_status(answer,sources,reads)
+    quote_details = bound_quote_details(answer,sources,reads)
+    statuses = {item["quote"]: str(item["status"]) for item in quote_details}
     unverified = sorted(q for q,status in statuses.items() if status != 'ok')
+    quote_issues = [
+        {"quote": item["quote"], "reason": item["status"], "bound_key": item["bound_key"]}
+        for item in quote_details
+        if item["status"] != "ok"
+    ]
     loops = loops_in_events(events or [])
     calls = tool_calls(events or [])
     completed = [c for c in calls if c['successful']]
     abstain = bool(re.search(r'не (?:наш[её]л|найден|удалось найти)|нет (?:сигнала|подтверждений)|not found|no signal',answer[:600],re.I))
     search_queries = {c['args'].get('query','').strip() for c in completed if c['args'].get('command')=='search'} - {''}
     protocol = abstain and len(search_queries)>=3 and any(c['args'].get('command')=='digest' for c in completed)
-    # Roster/catalog answers (experts, videos) are grounded in the tool's own
+    # Roster/catalog answers (experts, videos, lessons) are grounded in the tool's own
     # listing, so they carry no source keys by design. Any content command
     # (search/digest/show/lesson_search) restores the strict rule.
-    catalog_only = bool(completed) and {c['args'].get('command') for c in completed} <= {'experts', 'videos'}
+    catalog_only = bool(completed) and {c['args'].get('command') for c in completed} <= {'experts', 'videos', 'lessons'}
     uncited = not keys and not protocol and not catalog_only
     unfinished = events is not None and not finished(events)
     problems = bool(missing or unread or incomplete or unverified or loops or verification_error or uncited or unfinished)
     return {'keys_total':len(keys),'keys_missing':missing,'keys_unread':unread,
-            'keys_incomplete':incomplete,'quotes_total':len(quotes),'quotes_unverified':unverified,
+            'keys_incomplete':incomplete,'incomplete_offsets':incomplete_offsets,
+            'quotes_total':len(quotes),'quotes_unverified':unverified,
+            'quote_issues':quote_issues,
             'tool_loops':loops,'verification_error':verification_error,'uncited_answer':uncited,
             'catalog_only_run':catalog_only,'unfinished_run':unfinished,
             'status':'error' if verification_error else 'partial' if problems else 'completed'}

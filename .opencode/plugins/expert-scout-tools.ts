@@ -8,10 +8,13 @@ const execFileAsync = promisify(execFile)
 const SCOUT_AGENT = "expert-scout"
 
 interface ScoutArgs {
-  command: "experts" | "videos" | "search" | "lesson_search" | "digest" | "show"
+  command: "experts" | "videos" | "lessons" | "search" | "lesson_search" | "digest" | "show"
   query?: string
   experts?: string
   group?: string
+  scope?: "default"
+  author?: string
+  cell?: string
   recent_days?: number
   limit?: number
   diversity?: boolean
@@ -53,9 +56,9 @@ export default Plugin.define({
           properties: {
             command: {
               type: "string",
-              enum: ["experts", "videos", "search", "lesson_search", "digest", "show"],
+              enum: ["experts", "videos", "lessons", "search", "lesson_search", "digest", "show"],
               description:
-                "experts = roster; videos = VideoHub catalog; search = expert hybrid search; lesson_search = owner lesson text search; digest = previews; show = full source",
+                "experts = roster; videos = VideoHub catalog; lessons = compact TOC of all owner lessons; search = hybrid search (supports scope=default for visual+video_hub+lessons in one call); lesson_search = owner lesson text search; digest = previews; show = full source",
             },
             query: {
               type: "string",
@@ -63,12 +66,28 @@ export default Plugin.define({
             },
             experts: {
               type: "string",
-              description: "Comma-separated expert_id subset for search",
+              description: "Comma-separated expert_id subset for search/digest; mutually exclusive with group and scope",
             },
             group: {
               type: "string",
               description:
-                "Canonical group name for search (tech, tech_business, visual); mutually exclusive with experts and resolved from the backend group map",
+                "Canonical group name for search/digest (tech, tech_business, visual); mutually exclusive with experts and scope",
+            },
+            scope: {
+              type: "string",
+              enum: ["default"],
+              description:
+                "search only: scope=default searches visual + video_hub + owner lessons (with full lessons TOC) in one call using a single embedding; mutually exclusive with experts and group",
+            },
+            author: {
+              type: "string",
+              description:
+                "VideoHub filter for search/videos/digest: original author substring (case-insensitive, e.g. JOEY or Max Novak)",
+            },
+            cell: {
+              type: "string",
+              description:
+                "VideoHub filter for search/videos/digest: matrix_cells substring (e.g. emotion_and_voice_consistency or lipsync_dubbing)",
             },
             recent_days: {
               type: "integer",
@@ -163,9 +182,18 @@ export default Plugin.define({
           const python = path.join(directory, "backend/.venv/bin/python")
           const helper = path.join(directory, "backend/scripts/expert_scout.py")
           const argv: string[] = [helper, args.command]
-          if (args.experts && args.group) throw new Error("experts and group are mutually exclusive")
+          const scopeSelectors = [args.experts, args.group, args.scope].filter(Boolean).length
+          if (scopeSelectors > 1) throw new Error("experts, group, and scope are mutually exclusive")
+          if (args.scope && args.command !== "search")
+            throw new Error("scope is supported only by search")
           if (args.video_id && !["videos", "digest"].includes(args.command))
             throw new Error("video_id is supported by videos and digest")
+          if ((args.author || args.cell) && !["videos", "digest", "search"].includes(args.command))
+            throw new Error("author and cell are supported by search, videos, and digest")
+          if ((args.author || args.cell) && (args.scope || args.group || (args.experts && args.experts !== "video_hub")))
+            throw new Error("author and cell apply only to video_hub (use experts='video_hub' or omit experts/group/scope for search)")
+          if (args.command === "digest" && (args.video_id || args.author || args.cell) && args.experts !== "video_hub")
+            throw new Error("digest with video_id/author/cell requires experts='video_hub'")
           if (args.command === "search" || args.command === "lesson_search") {
             if (!args.query || !args.query.trim()) {
               throw new Error("search requires a non-empty query")
@@ -177,6 +205,9 @@ export default Plugin.define({
             } else {
               if (args.experts) argv.push("--experts", args.experts)
               if (args.group) argv.push("--group", args.group)
+              if (args.scope) argv.push("--scope", args.scope)
+              if (args.author) argv.push("--author", args.author)
+              if (args.cell) argv.push("--cell", args.cell)
               if (args.recent_days) argv.push("--recent-days", String(args.recent_days))
               if (args.limit) argv.push("--limit", String(args.limit))
               if (args.no_vector) argv.push("--no-vector")
@@ -195,8 +226,12 @@ export default Plugin.define({
             if (args.page !== undefined) argv.push("--page", String(args.page))
             if (args.cursor !== undefined) argv.push("--cursor", String(args.cursor))
             if (args.video_id) argv.push("--video-id", args.video_id)
+            if (args.author) argv.push("--author", args.author)
+            if (args.cell) argv.push("--cell", args.cell)
           } else if (args.command === "videos") {
             if (args.video_id) argv.push("--video-id", args.video_id)
+            if (args.author) argv.push("--author", args.author)
+            if (args.cell) argv.push("--cell", args.cell)
             if (args.cursor !== undefined) argv.push("--cursor", String(args.cursor))
           } else if (args.command === "show") {
             if (!args.source_keys || args.source_keys.length === 0) {

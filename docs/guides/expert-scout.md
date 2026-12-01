@@ -1,7 +1,7 @@
 # Expert Scout (agentic read-only поиск по корпусу)
 
 Status: Active (owner-approved read-only contour)
-Last updated: 2026-10-23
+Last updated: 2026-12-01
 
 Expert Scout — «сырой» канал поиска по Telegram-экспертам, VideoHub и личным
 урокам владельца. В отличие
@@ -19,12 +19,17 @@ Expert Scout — «сырой» канал поиска по Telegram-экспе
 приватном репозитории.
 
 Скаут по умолчанию проверяет три независимых области: Telegram `visual`,
-`video_hub`, личные уроки (`lesson_search`). Явный узкий скоуп сохраняется.
+`video_hub`, личные уроки (`lessons` / `lesson_search`). В одном вызове
+`search --scope default` выполняются все три ветки с одним запросом эмбеддинга,
+а секция уроков дополнительно отдаёт компактное оглавление `lessons.toc`
+(`lesson:<id>`, проект, заголовок), чтобы уроки не терялись на RU/EN-синонимах.
+Явный узкий скоуп сохраняется.
 Это относится и к Веб-Скауту: доступ к его паролю даёт доступ к ответам по
 личным урокам. Ссылки `lesson:<id>` остаются текстовыми ключами, поскольку
 приватный Git-репозиторий не имеет публичных URL для источников.
 `lesson_search` — локальный FTS5 по заголовкам и содержимому Markdown, без
-эмбеддингов и доступа к произвольным файлам. `show lesson:<id>` возвращает
+эмбеддингов и доступа к произвольным файлам; `lessons` возвращает компактное
+оглавление всех опубликованных уроков. `show lesson:<id>` возвращает
 точный текст урока и состояния чтения для общего верификатора. Скаут помечает
 такой материал как опыт Андрея в конкретном проекте; гипотеза не становится
 универсальным фактом или мнением эксперта.
@@ -72,11 +77,13 @@ bash-команду.
 триггеры — «Скаут», «expert-scout», «задействуй Скаута», «сырой поиск по
 экспертам», «давай спросим у Скаута». По умолчанию, в том числе для «по визуалам»,
 проверяются три области: Telegram-группа `visual`, отдельно `video_hub` и личные уроки.
-ВидеоХаб не входит в каноническую Telegram-группу. Агент делает отдельные
-поиски по этим областям перед ответом; состав visual получает из инструмента
-`experts`, который использует `backend/src/expert_groups.py`.
+ВидеоХаб не входит в каноническую Telegram-группу. По умолчанию агент использует
+единый вызов `search --scope default`, который за один запрос эмбеддинга
+проверяет `visual`, `video_hub` и личные уроки (включая компактное оглавление
+`lessons.toc`); состав `visual` резолвится через `backend/src/expert_groups.py`
+и доступен через `experts`.
 
-Явный запрос «только Telegram», «только ВидеоХаб», «только эксперты», «только мои уроки», конкретный эксперт/ролик,
+Явный запрос «только Telegram», «только ВидеоХаб», «только эксперты», «только мои уроки», конкретный эксперт/автор/ролик/ячейка матрицы,
 группа tech/tech_business или весь корпус переопределяет область по умолчанию.
 Это правило закреплено и в глобальном скилле, и в общем промпте агента на VM.
 Сам helper без фильтров по-прежнему допускает весь корпус: scope задаёт агент.
@@ -102,11 +109,12 @@ Mac: ~/.local/bin/expert-scout "вопрос"
      (по умолчанию GLM-5.3 Flash; на aspire — deepseek-v4.1-flash#high)
   -> scripts/expert_scout_mcp.ts (тот же инструмент, только для профиля sol)
   -> plugin tool `scout` (argv-массив, без shell)
-  -> backend/scripts/expert_scout.py   (read-only: experts / videos / search / lesson_search / digest / show)
+  -> backend/scripts/expert_scout.py   (read-only: experts / videos / lessons / search / lesson_search / digest / show)
   -> backend/data/experts.db           (mode=ro, query_only=ON)
   -> data/personal_lessons/            (private Git working copy, read-only to Scout)
   -> scripts/expert_scout_filter.py    (сборка финального ответа)
-  -> backend/scripts/verify_citations.py (целостность: ключи/цитаты/повторы)
+  -> backend/scripts/verify_citations.py (целостность: ключи/цитаты/повторы;
+                                          при исправимом partial — 1 шаг авто-починки через --session)
 ```
 
 - По умолчанию wrapper запускает **GLM-5.3 Flash (Command Code)** через headless OpenCode: агент `.opencode/agents/expert-scout.md`, модель `commandcode/z-ai/glm-5.3-flash` (ID переопределяется `EXPERT_SCOUT_MODEL`). Профиль `sol` — явная опция сравнения: Codex GPT-6.1-Sol, reasoning low, Fast через `scripts/expert_scout_codex.py`. Общая конфигурация Sol-профиля — `backend/src/utils/scout_codex.py`: `service_tier="fast"`, `features.fast_mode=true`, строгая проверка конфигурации. Настройки действуют только на этот запуск; глобальный конфиг Codex не меняется. Fast запрашивается явно; фактически обслуженный tier не выводится CLI в используемый поток, поэтому это не независимое подтверждение SLA или скорости сервера. Официальное описание: [Codex Fast mode](https://learn.chatgpt.com/docs/agent-configuration/speed).
@@ -128,14 +136,18 @@ Mac: ~/.local/bin/expert-scout "вопрос"
 
 - hard-timeout на весь агентный прогон: переменная `EXPERT_SCOUT_TIMEOUT`
   (секунд, по умолчанию 900);
+- авто-починка после `verify_citations.py`: переменная `EXPERT_SCOUT_AUTO_REPAIR`
+  (`1` по умолчанию, `0` отключает досыл; действует только для OpenCode-движков);
 - артефакты каждого прогона в `output/scout_runs/<timestamp>/`:
   `question.txt`, `events.jsonl` (сырой поток движка), `answer.md`
   (финальный ответ), `integrity.json` (отчёт проверки целостности),
   `integrity.log` (одна строка-сводка), `meta.txt` (вопрос, длительность,
-  exit-код, число tool-вызовов, `integrity_exit` и сводка проверки);
-- в stderr печатается строка `# scout-run: <s>s, exit=…, tool_calls=…,
-  integrity_exit=… # integrity: keys=… missing=… quotes=… unverified=…
-  loops=…` — по ней прогон виден сразу, без открытия артефактов.
+  exit-код, число tool-вызовов, `integrity_exit`, `repair_status` и сводка проверки);
+  если сработала авто-починка, дополнительно сохраняются `answer_pass1.md`,
+  `integrity_pass1.json`, `repair_prompt.txt`, `events_repair.jsonl` и `events_pass1.jsonl`;
+- в stderr печатается строка `# scout-run: <s>s, engine=…, exit=…, tool_calls=…,
+  integrity_exit=…, status=…[, repair=…] # integrity: keys=… missing=… quotes=…
+  unverified=… loops=…` — по ней прогон виден сразу, без открытия артефактов.
 
 Каталог `output/` игнорируется git; старые прогоны можно удалять вручную.
 
@@ -145,8 +157,9 @@ Mac: ~/.local/bin/expert-scout "вопрос"
 
 - Каждый цитируемый источник должен существовать и быть полностью прочитан успешными `show`-вызовами. Карточка поиска, digest, соседний пост и ошибочный вызов чтением не считаются. Длинный текст собирается по непрерывным страницам.
 - Дословные цитаты (≥25 символов) проверяются по локально указанному источнику. Ключ должен находиться в том же абзаце; в таблицах и списках — в той же строке или пункте (продолжение пункта допускается). Источник соседнего пункта не используется. Фрагменты с многоточиями должны идти в исходном порядке внутри одного текста. Перевод и пересказ оформляются без кавычек. Название, summary и редакторский мостик VideoHub не являются речью автора.
-- ≥3 одинаковых вызова дают `tool_loops`. Сбой чтения, незавершённый прогон и отсутствие подтверждённых источников дают ошибку проверки. Ответ без ссылок допустим при честном отсутствии сигнала после трёх успешных поисков и просмотра digest, а также в каталожном прогоне (только `experts`/`videos`, без поисковых команд): вопрос о составе корпуса или каталоге по построению не имеет ключей источников.
+- ≥3 одинаковых вызова дают `tool_loops`. Сбой чтения, незавершённый прогон и отсутствие подтверждённых источников дают ошибку проверки. Ответ без ссылок допустим при честном отсутствии сигнала после трёх успешных поисков и просмотра digest, а также в каталожном прогоне (только `experts`/`videos`/`lessons`, без поисковых команд): вопрос о составе корпуса или каталоге по построению не имеет ключей источников.
 - Авторский комментарий проверяется отдельно, когда ответ явно ссылается на комментарии. Комментарий сообщества не становится мнением эксперта.
+- **Один шаг авто-починки** (`EXPERT_SCOUT_AUTO_REPAIR=1` по умолчанию, только для OpenCode-движков): если первая проверка вернула исправимый `partial` (недочитанный ключ с `content_offset`, нераскрытый/несуществующий ключ, неподтверждённая/непривязанная цитата, отсутствие ссылок), а `tool_loops` и инфра-ошибок нет, обёртка делает 1 короткий досыл в ту же сессию (`opencode run --session <id>`) с конкретным diff проблем, дописывает события и повторно запускает верификатор. При сбое досыла обёртка откатывается к ответу первого прохода с `# WARNING`.
 - CLI возвращает `0` только при завершённом прогоне и пройденной проверке, `3` при отсутствии финального ответа, `4` при неподтверждённых источниках/цитатах, код движка при его сбое (включая `124` для таймаута). Текст с предупреждением может быть возвращён, но это частичный результат, а не успешный ответ.
 - Отчёт остаётся в `integrity.json`; ручная проверка: `backend/.venv/bin/python backend/scripts/verify_citations.py --answer <answer.md> [--events <events.jsonl>]`.
 
@@ -176,15 +189,19 @@ cd .opencode && npm ci
 
 ```bash
 backend/.venv/bin/python backend/scripts/expert_scout.py experts
-backend/.venv/bin/python backend/scripts/expert_scout.py videos [--video-id ID] [--cursor N] [--limit N]
-backend/.venv/bin/python backend/scripts/expert_scout.py search "<запрос>" [--experts a,b | --group visual] [--recent-days N] [--limit N] [--cursor N] [--no-vector] [--freshness tool|craft|any] [--diversity] [--now ISO] [--json]
+backend/.venv/bin/python backend/scripts/expert_scout.py videos [--video-id ID] [--author SUBSTR] [--cell SUBSTR] [--cursor N] [--json]
+backend/.venv/bin/python backend/scripts/expert_scout.py lessons [--json]
+backend/.venv/bin/python backend/scripts/expert_scout.py search "<запрос>" [--scope default | --experts a,b | --group visual] [--author SUBSTR] [--cell SUBSTR] [--recent-days N] [--limit N] [--cursor N] [--no-vector] [--freshness tool|craft|any] [--diversity] [--now ISO] [--json]
 backend/.venv/bin/python backend/scripts/expert_scout.py lesson_search "<запрос>" [--limit N] [--cursor N] [--json]
-backend/.venv/bin/python backend/scripts/expert_scout.py digest --experts a,b | --group visual [--video-id ID] [--window N] [--page N | --cursor N] [--recent-days N] [--json]
+backend/.venv/bin/python backend/scripts/expert_scout.py digest --experts a,b | --group visual [--video-id ID] [--author SUBSTR] [--cell SUBSTR] [--window N] [--page N | --cursor N] [--recent-days N] [--json]
 backend/.venv/bin/python backend/scripts/expert_scout.py show <expert:message_id> [...] [--comments-limit N] [--expand N] [--content-offset N] [--max-chars N] [--json]
 ```
 
 `--group` (`tech`, `tech_business`, `visual`) резолвится через
 `backend/src/expert_groups.py` — ту же карту, что использует Панэкс.
+`--scope default` объединяет поиск по `visual`, `video_hub` и личным урокам (с полным компактным оглавлением `lessons.toc`) в одном вызове с единственным запросом эмбеддинга.
+Фильтры VideoHub `--author` (подстрока автора без учёта регистра) и `--cell` (подстрока `matrix_cells`, например `emotion_and_voice_consistency`) работают в `videos`, `digest` и `search` (для `search` без `--group`/`--experts` автоматически выбирают `video_hub`).
+В FTS5 сохранены числовые соотношения (`21:9` ↔ `21x9`, `16:9` и т.д.) и кураторский словарь слитных/раздельных терминов (`voicesheet` ↔ `"voice sheet"`, `lipsync` ↔ `"lip sync"`, `character sheet` ↔ `charactersheet` и др.) без RU-стемминга со звёздочкой.
 `--comments-limit` — лимит на каждое окно (автор / сообщество) отдельно.
 `search` возвращает страницы до 40 карточек (по умолчанию 20). FTS-кандидаты и векторные кандидаты объединяются: слабое векторное совпадение не удаляет результат текстового поиска. Первый экран сохраняет измеренный порядок; `candidate_pool_size` и `next_cursor` позволяют прочитать оставшийся конечный пул. KNN не доказывает исчерпывающий просмотр всего корпуса. `--no-vector` оставляет текстовую ветку. Новых порогов отсева по векторному расстоянию нет. Основной retrieval Панели этим контуром не меняется.
 
@@ -374,6 +391,14 @@ HTTP timeout 15 секунд и максимум две попытки. Это �
 - план поиска + протокол abstain (честный abstain, ноль выдумок на 5 прогонах);
 - верификатор цитат и ловушка повторов (`verify_citations.py`);
 - `--now` для воспроизводимых замеров.
+
+Дополнительно внедрено и проверено замерами 2026-12-01 (все изменения в коде):
+
+- один шаг авто-починки после `verify_citations.py` через `opencode run --session <id>` (`EXPERT_SCOUT_AUTO_REPAIR=1`, с точными `quote_issues` и `incomplete_offsets`; не запускается на `tool_loops` и инфра-ошибках, при сбое откатывается на первый ответ);
+- единый поиск `search --scope default` (3 области за 1 запрос эмбеддинга) + команда `lessons` и компактное оглавление `lessons.toc` для обхода RU/EN-промахов FTS5 по личным урокам;
+- фильтры VideoHub `--author` и `--cell` (`matrix_cells`) в `videos`, `digest` и `search` на чтении без миграции БД;
+- нормализация FTS5 для соотношений сторон (`21:9` ↔ `21x9` без вырезания `21:` защитой от column-injection) и кураторский словарь слитных/раздельных терминов (`voicesheet` ↔ `"voice sheet"`, `lipsync` ↔ `"lip sync"`, `character sheet` ↔ `charactersheet` и др.) — на одном корпусе `search_probe` показал 0 регрессий (`mean_recall@10`: `0.2115 → 0.2472`, `mean_mrr@10`: `0.1452 → 0.1527`, `outside_keys_total`: `79 → 78`);
+- системный промпт `.opencode/agents/expert-scout.md` очищен от легаси замороженного Веб-Скаута (`(sources)`) и дублей (169 → 72 строки).
 
 Два честных хвоста, чтобы новый агент не считал их сделанными:
 

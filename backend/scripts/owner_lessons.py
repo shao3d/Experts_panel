@@ -11,6 +11,7 @@ from pathlib import Path
 STORE = Path(__file__).resolve().parents[2] / "data" / "personal_lessons"
 SECTION = re.compile(r"(?m)^## (L\d+)\. (.+)$")
 MAX_FILE_BYTES = 1_000_000
+MAX_TOC_ITEMS = 100
 
 
 def load_lessons(store: Path = STORE) -> list[dict]:
@@ -81,6 +82,27 @@ def search(query: str, *, limit: int = 20, cursor: int = 0, store: Path = STORE)
     next_cursor = cursor + len(posts) if cursor + len(posts) < total else None
     return {"status": "completed", "posts": posts, "total": total,
             "next_cursor": next_cursor, "search_mode": "text"}
+
+
+def list_lessons(*, store: Path = STORE) -> dict:
+    """Return a compact table of contents of all published owner lessons."""
+    lessons = load_lessons(store)
+    entries = [
+        {
+            "source_key": item["source_key"],
+            "project": item["project"],
+            "lesson": item["lesson"],
+            "title": item["title"],
+            "created_at": item["created_at"],
+        }
+        for item in lessons[:MAX_TOC_ITEMS]
+    ]
+    return {
+        "status": "completed",
+        "total": len(lessons),
+        "toc_truncated": len(lessons) > MAX_TOC_ITEMS,
+        "lessons": entries,
+    }
 
 
 def show(keys: list[str], *, store: Path = STORE) -> list[dict]:

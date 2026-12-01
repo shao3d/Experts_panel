@@ -60,11 +60,15 @@ the helper outside the sanctioned wrapper or the no-shell `scout` plugin tool.
 
 Default scope is **visual Telegram channels plus VideoHub plus published owner lessons**, including an ordinary
 "давай спросим у Скаута" or "по визуалам" request. No extra scope confirmation
-is needed. The VM agent searches `group=visual`, `experts=video_hub`, and
-published owner lessons separately; VideoHub is not a member of the canonical visual group.
+is needed. The VM agent uses unified `search` with `scope=default` (one embedding
+covering `visual` and `video_hub` separately, plus `lessons` FTS matches and a
+compact `lessons.toc` of all published owner lessons); VideoHub is not a member
+of the canonical visual group.
 
 Keep explicit scope requests: a named expert, tech/tech_business, only Telegram,
-only VideoHub, only experts, only owner lessons, a specific video, or the whole corpus overrides the default.
+only VideoHub (including `--author` / `--cell` filters), only experts, only owner
+lessons (`lessons` / `lesson_search`), a specific video, or the whole corpus
+overrides the default.
 Do not silently broaden such requests. Group membership is resolved on the VM;
 do not hardcode member IDs or translate the default into visual-only search.
 
@@ -90,7 +94,7 @@ says "спросим у Скаута" and there is no question in context, ask w
 - An honest "в корпусе нет сигнала" is a valid result; never replace it with
   general knowledge.
 - Exit codes: `0` — completed answer with verified reads/citations; `3` — missing final answer; `4` — incomplete or unverified evidence; `124` — engine timeout; other non-zero — operational failure. Report a partial answer or technical failure honestly, never as absence of signal.
-- Every run checks source existence, completed full reads, locally cited verbatim quotations and tool loops. A warning means the answer failed integrity checks; do not present it as a verified result. This check does not prove semantic correctness. Runtime details: `docs/guides/expert-scout.md`.
+- Every run checks source existence, completed full reads, locally cited verbatim quotations and tool loops. On fixable `partial` findings (unread/incomplete keys, mismatched quotes), the OpenCode wrapper performs one targeted auto-repair turn in the same session (`EXPERT_SCOUT_AUTO_REPAIR=1`). A warning means the final answer still failed integrity checks; do not present it as a verified result. This check does not prove semantic correctness. Runtime details: `docs/guides/expert-scout.md`.
 - Run artifacts live on `aspire` under `/srv/bh/Experts_panel/output/scout_runs/<timestamp>/`
   (`question.txt`, `events.jsonl`, `answer.md`, `integrity.json`, `meta.txt`).
 

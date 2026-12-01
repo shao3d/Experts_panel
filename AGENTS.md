@@ -75,10 +75,12 @@ expert-scout "<вопрос>"
 `.codex/skills/expert-scout/` (установка: `scripts/install_expert_scout_skill.sh`,
 на Маке — с `--with-shim`).
 
-По умолчанию вызов Скаута ищет в Telegram-группе `visual`, отдельно в
-`video_hub` и в опубликованных личных уроках. Явно заданная узкая область
-сохраняется; общий состав групп не
-меняется. SSOT области и запуска — `docs/guides/expert-scout.md`.
+По умолчанию вызов Скаута проверяет Telegram-группу `visual`, `video_hub` и
+опубликованные личные уроки единым вызовом `search --scope default` (1 запрос
+эмбеддинга + компактное оглавление уроков `lessons.toc`); для VideoHub также
+доступны фильтры `--author` и `--cell` (`matrix_cells`). Явно заданная узкая
+область сохраняется; общий состав групп не меняется. SSOT области и запуска —
+`docs/guides/expert-scout.md`.
 
 Под капотом: Mac-shim (`~/.local/bin/expert-scout`) → SSH на VM →
 `scripts/expert_scout.sh` → headless OpenCode (GLM-5.3 Flash, Command Code; на `aspire` — `deepseek-v4.1-flash#high`) → plugin tool `scout` → read-only хелпер. Профиль `sol` (Codex/MCP-адаптер) — только явное сравнение. Текущая модель и режимы — в `docs/guides/expert-scout.md`.
@@ -93,8 +95,11 @@ read-only `scout` из плагина `.opencode/plugins/expert-scout-tools.ts`,
 Каждый прогон автоматически проходит проверку целостности
 (`backend/scripts/verify_citations.py`): источники должны существовать и быть
 полностью прочитаны; цитаты проверяются по локально указанному источнику.
-Незавершённый прогон, неподтверждённые цитаты и зацикливание возвращают
-частичный результат с ненулевым кодом. SSOT: `docs/guides/expert-scout.md`.
+При исправимом `partial` (нераскрытые/недочитанные ключи, несовпавшие цитаты)
+обёртка делает 1 короткий шаг авто-починки в той же OpenCode-сессии
+(`EXPERT_SCOUT_AUTO_REPAIR=1`); незавершённый прогон, неподтверждённые цитаты
+после досыла и зацикливание возвращают частичный результат с ненулевым кодом.
+SSOT: `docs/guides/expert-scout.md`.
 Проверки выбираются по изменённому scope: таблица «Когда запускать» в
 `docs/guides/expert-scout.md`. `agent_probe.py` проверяет требования к ответам,
 `backend/scripts/search_probe.py` — диагностические позиции источников.

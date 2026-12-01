@@ -106,3 +106,17 @@ def test_ai_scout_fallback_preserves_exact_short_slang_terms():
     assert "cpp" in fallback_query
     assert "dotnet" in fallback_query
     _assert_fts5_accepts(fallback_query)
+
+
+def test_sanitize_fts5_query_keeps_numeric_phrases_and_still_blocks_column_injection():
+    assert sanitize_fts5_query('"21 9" OR 21x9') == '"21 9" OR 21x9'
+    assert sanitize_fts5_query('"kling 3"') == '"kling 3"'
+    _assert_fts5_accepts(sanitize_fts5_query('"21 9" OR 21x9'))
+
+    injected = sanitize_fts5_query("message_text:secret expert_id:acidcrunch 21:9")
+    assert "message_text" not in injected
+    assert "expert_id" not in injected
+    assert "secret" in injected
+    assert "acidcrunch" in injected
+    assert "21" in injected
+    _assert_fts5_accepts(injected)

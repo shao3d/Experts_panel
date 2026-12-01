@@ -58,12 +58,13 @@ def _append_fts5_phrase_or_tokens(
     phrase_tokens = [
         token
         for token in FTS5_TOKEN_RE.findall(phrase)
-        if len(token) >= 2 and token.upper() not in FTS5_RESERVED_TOKENS
+        if (len(token) >= 2 or token.isdigit()) and token.upper() not in FTS5_RESERVED_TOKENS
     ]
     if not phrase_tokens:
         return
     if len(phrase_tokens) == 1:
-        _append_fts5_term(terms, seen, phrase_tokens[0])
+        if len(phrase_tokens[0]) >= 2:
+            _append_fts5_term(terms, seen, phrase_tokens[0])
         return
     _append_fts5_term(terms, seen, f'"{" ".join(phrase_tokens)}"')
 
@@ -117,9 +118,10 @@ def sanitize_fts5_query(query: str) -> str:
 
     original = query
 
-    # Remove any attempt to reference column names (FTS5 injection)
-    # FTS5 syntax: column:term - we only allow searching all columns
-    query = re.sub(r"\b\w+\s*:", "", query)
+    # Remove any attempt to reference column names (FTS5 injection).
+    # SQLite FTS5 column identifiers start with a letter or underscore, so
+    # restricting the prefix to [A-Za-z_]\w* preserves numeric ratios like 21:9.
+    query = re.sub(r"\b[A-Za-z_]\w*\s*:", "", query)
 
     # Remove dangerous SQL characters that could escape the MATCH context
     # NOTE: Double quotes (") are NOT removed to allow FTS5 phrase search (e.g., "си плюс плюс")

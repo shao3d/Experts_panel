@@ -38,6 +38,13 @@ def test_import_search_and_show_preserve_lesson_identity(tmp_path):
     assert first["next_cursor"] == 1
     assert second["next_cursor"] is None
     assert first["posts"][0]["source_key"] != second["posts"][0]["source_key"]
+    toc = lessons.list_lessons(store=store)
+    assert toc["status"] == "completed" and toc["total"] == 3 and toc["toc_truncated"] is False
+    assert [(item["source_key"], item["project"], item["title"]) for item in toc["lessons"]] == [
+        ("lesson:1", "scene", "Geometry control"),
+        ("lesson:2", "scene", "Audio"),
+        ("lesson:3", "scene", "Frames"),
+    ]
 
 
 def test_import_refuses_removing_published_lesson(tmp_path):

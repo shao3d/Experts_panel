@@ -93,3 +93,201 @@ def test_wrapper_default_engine_is_glm(tmp_path):
     meta=next((tmp_path/'output/scout_runs').glob('*/meta.txt')).read_text()
     assert 'engine: glm' in meta
     assert 'model: commandcode/z-ai/glm-5.3-flash' in meta
+
+
+def _setup_wrapper_sandbox(tmp_path):
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    backend = tmp_path / "backend"
+    (backend / "scripts").mkdir(parents=True)
+    (backend / ".venv/bin").mkdir(parents=True)
+    (backend / ".venv/bin/python").symlink_to(shutil.which("python3"))
+    shutil.copy(ROOT / "scripts/expert_scout.sh", scripts / "expert_scout.sh")
+    shutil.copy(ROOT / "scripts/expert_scout_filter.py", scripts / "expert_scout_filter.py")
+    (tmp_path / ".opencode/agents").mkdir(parents=True)
+    shutil.copy(ROOT / ".opencode/agents/expert-scout.md", tmp_path / ".opencode/agents/expert-scout.md")
+    shutil.copytree(ROOT / "backend/src/utils", backend / "src/utils", ignore=shutil.ignore_patterns("__pycache__"))
+    return scripts, backend
+
+
+def test_wrapper_auto_repair_fixes_partial_in_same_session(tmp_path):
+    import json
+
+    scripts, backend = _setup_wrapper_sandbox(tmp_path)
+    (backend / "scripts/verify_citations.py").write_text(
+        """
+import argparse, json, sys
+from pathlib import Path
+p = argparse.ArgumentParser()
+p.add_argument("--answer", required=True)
+p.add_argument("--events")
+p.add_argument("--json", action="store_true")
+p.add_argument("--annotate", action="store_true")
+args = p.parse_args()
+text = Path(args.answer).read_text(encoding="utf-8")
+if "BAD_QUOTE" in text:
+    report = {
+        "status": "partial", "keys_total": 1, "keys_missing": [],
+        "keys_unread": [], "keys_incomplete": [], "incomplete_offsets": {},
+        "quotes_total": 1, "quotes_unverified": ["BAD_QUOTE_LONG_ENOUGH_FOR_CHECK"],
+        "quote_issues": [{"quote": "BAD_QUOTE_LONG_ENOUGH_FOR_CHECK", "reason": "unverified", "bound_key": "video_hub:1"}],
+        "tool_loops": [], "verification_error": None, "uncited_answer": False,
+        "catalog_only_run": False, "unfinished_run": False,
+    }
+    print("# integrity: keys=1 missing=0 quotes=1 unverified=1 loops=0 unread=0 incomplete=0 status=partial", file=sys.stderr)
+    print(json.dumps(report))
+    if args.annotate:
+        Path(args.answer).write_text("# WARNING: bad\\n\\n" + text, encoding="utf-8")
+    raise SystemExit(1)
+report = {
+    "status": "completed", "keys_total": 1, "keys_missing": [],
+    "keys_unread": [], "keys_incomplete": [], "incomplete_offsets": {},
+    "quotes_total": 0, "quotes_unverified": [], "quote_issues": [],
+    "tool_loops": [], "verification_error": None, "uncited_answer": False,
+    "catalog_only_run": False, "unfinished_run": False,
+}
+print("# integrity: keys=1 missing=0 quotes=0 unverified=0 loops=0 unread=0 incomplete=0 status=completed", file=sys.stderr)
+print(json.dumps(report))
+raise SystemExit(0)
+""",
+        encoding="utf-8",
+    )
+    engine = tmp_path / "engine"
+    engine.write_text(
+        """#!/usr/bin/env python3
+import json, os, sys
+from pathlib import Path
+log = Path(__file__).parent / "calls.jsonl"
+with log.open("a", encoding="utf-8") as fh:
+    fh.write(json.dumps(sys.argv[1:]) + "\\n")
+if "--session" in sys.argv:
+    print(json.dumps({"type": "text", "sessionID": "ses_abc123", "part": {"messageID": "m2", "text": "Fixed clean answer video_hub:1"}}))
+else:
+    print(json.dumps({"type": "text", "sessionID": "ses_abc123", "part": {"messageID": "m1", "text": "Draft with BAD_QUOTE video_hub:1"}}))
+""",
+        encoding="utf-8",
+    )
+    engine.chmod(0o700)
+    proc = subprocess.run(
+        ["bash", str(scripts / "expert_scout.sh"), "Test question"],
+        env={**os.environ, "EXPERT_SCOUT_ENGINE": "glm", "OPENCODE_BIN": str(engine)},
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "Fixed clean answer video_hub:1" in proc.stdout
+    assert "status=completed, repair=fixed" in proc.stderr
+    calls = [json.loads(line) for line in (tmp_path / "calls.jsonl").read_text().splitlines()]
+    assert len(calls) == 2
+    assert "--session" in calls[1] and "ses_abc123" in calls[1]
+    assert "BAD_QUOTE_LONG_ENOUGH_FOR_CHECK" in calls[1][-1]
+
+
+def test_wrapper_skips_auto_repair_on_tool_loops(tmp_path):
+    import json
+
+    scripts, backend = _setup_wrapper_sandbox(tmp_path)
+    (backend / "scripts/verify_citations.py").write_text(
+        """
+import argparse, json, sys
+from pathlib import Path
+p = argparse.ArgumentParser()
+p.add_argument("--answer", required=True)
+p.add_argument("--events")
+p.add_argument("--json", action="store_true")
+p.add_argument("--annotate", action="store_true")
+args = p.parse_args()
+report = {
+    "status": "partial", "keys_total": 1, "keys_missing": [],
+    "keys_unread": ["video_hub:1"], "keys_incomplete": [], "incomplete_offsets": {},
+    "quotes_total": 0, "quotes_unverified": [], "quote_issues": [],
+    "tool_loops": [{"tool": "scout", "calls": 3, "args": "{}"}],
+    "verification_error": None, "uncited_answer": False,
+    "catalog_only_run": False, "unfinished_run": False,
+}
+print("# integrity: status=partial", file=sys.stderr)
+print(json.dumps(report))
+if args.annotate:
+    text = Path(args.answer).read_text(encoding="utf-8")
+    Path(args.answer).write_text("# WARNING: repeated tool calls\\n\\n" + text, encoding="utf-8")
+raise SystemExit(1)
+""",
+        encoding="utf-8",
+    )
+    engine = tmp_path / "engine"
+    engine.write_text(
+        """#!/usr/bin/env python3
+import json, sys
+from pathlib import Path
+with (Path(__file__).parent / "calls.jsonl").open("a", encoding="utf-8") as fh:
+    fh.write(json.dumps(sys.argv[1:]) + "\\n")
+print(json.dumps({"type": "text", "sessionID": "ses_loop", "part": {"messageID": "m1", "text": "Loop answer video_hub:1"}}))
+""",
+        encoding="utf-8",
+    )
+    engine.chmod(0o700)
+    proc = subprocess.run(
+        ["bash", str(scripts / "expert_scout.sh"), "Test question"],
+        env={**os.environ, "EXPERT_SCOUT_ENGINE": "glm", "OPENCODE_BIN": str(engine)},
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 4, proc.stderr
+    assert "# WARNING:" in proc.stdout
+    calls = [json.loads(line) for line in (tmp_path / "calls.jsonl").read_text().splitlines()]
+    assert len(calls) == 1
+
+
+def test_wrapper_auto_repair_empty_turn_falls_back_to_pass1(tmp_path):
+    """If the repair turn emits no text, keep pass 1 annotated as partial instead of reusing pass 1 as repaired."""
+    scripts, backend = _setup_wrapper_sandbox(tmp_path)
+    (backend / "scripts/verify_citations.py").write_text(
+        """
+import argparse, json, sys
+from pathlib import Path
+p = argparse.ArgumentParser()
+p.add_argument("--answer", required=True)
+p.add_argument("--events")
+p.add_argument("--json", action="store_true")
+p.add_argument("--annotate", action="store_true")
+args = p.parse_args()
+report = {
+    "status": "partial", "keys_total": 1, "keys_missing": [],
+    "keys_unread": ["video_hub:1"], "keys_incomplete": [], "incomplete_offsets": {},
+    "quotes_total": 0, "quotes_unverified": [], "quote_issues": [],
+    "tool_loops": [], "verification_error": None, "uncited_answer": False,
+    "catalog_only_run": False, "unfinished_run": False,
+}
+print("# integrity: status=partial", file=sys.stderr)
+print(json.dumps(report))
+if args.annotate:
+    text = Path(args.answer).read_text(encoding="utf-8")
+    Path(args.answer).write_text("# WARNING: sources not opened: video_hub:1\\n\\n" + text, encoding="utf-8")
+raise SystemExit(1)
+""",
+        encoding="utf-8",
+    )
+    engine = tmp_path / "engine"
+    engine.write_text(
+        """#!/usr/bin/env python3
+import json, sys
+if "--session" in sys.argv:
+    # Repair turn emits only step_start with no text
+    print(json.dumps({"type": "step_start", "sessionID": "ses_empty", "part": {}}))
+else:
+    print(json.dumps({"type": "text", "sessionID": "ses_empty", "part": {"messageID": "m1", "text": "Pass 1 draft video_hub:1"}}))
+    print(json.dumps({"type": "step_finish", "sessionID": "ses_empty", "part": {"reason": "stop"}}))
+""",
+        encoding="utf-8",
+    )
+    engine.chmod(0o700)
+    proc = subprocess.run(
+        ["bash", str(scripts / "expert_scout.sh"), "Test question"],
+        env={**os.environ, "EXPERT_SCOUT_ENGINE": "glm", "OPENCODE_BIN": str(engine)},
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 4, proc.stderr
+    assert "repair=failed_empty" in proc.stderr
+    assert "# WARNING: sources not opened: video_hub:1" in proc.stdout
+    assert "Pass 1 draft video_hub:1" in proc.stdout

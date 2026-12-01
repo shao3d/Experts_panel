@@ -13,6 +13,7 @@ SCOUT_MODEL="${EXPERT_SCOUT_MODEL:-commandcode/z-ai/glm-5.3-flash}"
 CODEX_BIN="${CODEX_BIN:-$(command -v codex || true)}"
 PYTHON_BIN="$REPO_DIR/backend/.venv/bin/python"
 TIMEOUT_SECONDS="${EXPERT_SCOUT_TIMEOUT:-900}"
+AUTO_REPAIR="${EXPERT_SCOUT_AUTO_REPAIR:-1}"
 RUNS_DIR="$REPO_DIR/output/scout_runs"
 
 if [[ $# -lt 1 || -z "${1// }" ]]; then
@@ -101,9 +102,138 @@ fi
 set +e
 "$PYTHON_BIN" "$REPO_DIR/backend/scripts/verify_citations.py" \
   --answer "$RUN_DIR/answer.md" --events "$RUN_DIR/events.jsonl" \
-  --json --annotate > "$RUN_DIR/integrity.json" 2> "$RUN_DIR/integrity.log"
+  --json > "$RUN_DIR/integrity.json" 2> "$RUN_DIR/integrity.log"
 INTEGRITY_EXIT=$?
 set -e
+
+REPAIR_STATUS=none
+ANNOTATED=0
+
+# One targeted auto-repair turn in the same OpenCode session when the integrity
+# gate reports fixable citation/read/quote issues (never on tool loops or errors).
+if [[ "$ENGINE_EXIT" -eq 0 && "$FILTER_EXIT" -eq 0 && "$INTEGRITY_EXIT" -ne 0 && \
+      "$AUTO_REPAIR" == "1" && "$SCOUT_ENGINE" != "sol" && -s "$RUN_DIR/integrity.json" ]]; then
+  SESSION_ID="$("$PYTHON_BIN" - "$RUN_DIR/events.jsonl" <<'PYEOF'
+import json, sys
+from pathlib import Path
+sys.path.insert(0, str(Path.cwd() / "backend"))
+from src.utils.scout_evidence import session_id_from_events
+events = []
+for ln in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
+    if not ln.strip():
+        continue
+    try:
+        events.append(json.loads(ln))
+    except ValueError:
+        pass
+print(session_id_from_events(events) or "")
+PYEOF
+)"
+  "$PYTHON_BIN" - "$RUN_DIR/integrity.json" "$RUN_DIR/repair_prompt.txt" <<'PYEOF' || true
+import json, sys
+from pathlib import Path
+sys.path.insert(0, str(Path.cwd() / "backend"))
+from src.utils.scout_evidence import build_repair_prompt
+try:
+    report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+except ValueError:
+    raise SystemExit(0)
+prompt = build_repair_prompt(report)
+if prompt:
+    Path(sys.argv[2]).write_text(prompt, encoding="utf-8")
+PYEOF
+  REMAINING=$(( TIMEOUT_SECONDS - ($(date +%s) - START_EPOCH) ))
+  if [[ -n "$SESSION_ID" && -s "$RUN_DIR/repair_prompt.txt" && "$REMAINING" -ge 30 ]]; then
+    cp "$RUN_DIR/answer.md" "$RUN_DIR/answer_pass1.md"
+    cp "$RUN_DIR/integrity.json" "$RUN_DIR/integrity_pass1.json"
+    REPAIR_PROMPT="$(cat "$RUN_DIR/repair_prompt.txt")"
+    if [[ "$SCOUT_ENGINE" == glm ]]; then
+      REPAIR_COMMAND=("$OPENCODE_BIN" run --session "$SESSION_ID" --agent expert-scout --model "$SCOUT_MODEL" --format json)
+    else
+      REPAIR_COMMAND=("$OPENCODE_BIN" run --session "$SESSION_ID" --agent expert-scout --variant max --format json)
+    fi
+    if [[ "${SCOUT_WEB_PROGRESS:-0}" == 1 ]]; then
+      echo 'SCOUT_PROGRESS "Исправляю ссылки и цитаты…"' >&2
+      REPAIR_COMMAND=("$PYTHON_BIN" "$REPO_DIR/scripts/scout_web_progress.py" "${REPAIR_COMMAND[@]}" --)
+    fi
+    REPAIR_EXIT=0
+    timeout "$REMAINING" "${REPAIR_COMMAND[@]}" "$REPAIR_PROMPT" \
+      </dev/null > "$RUN_DIR/events_repair.jsonl" || REPAIR_EXIT=$?
+    if [[ "$REPAIR_EXIT" -eq 0 && -s "$RUN_DIR/events_repair.jsonl" ]]; then
+      "$PYTHON_BIN" - "$RUN_DIR/events_repair.jsonl" "$RUN_DIR/events_repair_norm.jsonl" <<'PYEOF'
+import json, sys
+from pathlib import Path
+sys.path.insert(0, str(Path.cwd() / "backend"))
+from src.utils.scout_evidence import ensure_turn_completed
+extra = []
+for ln in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
+    if not ln.strip():
+        continue
+    try:
+        extra.append(json.loads(ln))
+    except ValueError:
+        pass
+norm = ensure_turn_completed(extra)
+Path(sys.argv[2]).write_text("".join(json.dumps(ev, ensure_ascii=False) + "\n" for ev in norm), encoding="utf-8")
+PYEOF
+      REPAIR_FILTER_EXIT=0
+      "$PYTHON_BIN" "$REPO_DIR/scripts/expert_scout_filter.py" \
+        < "$RUN_DIR/events_repair_norm.jsonl" > "$RUN_DIR/answer_repaired.md" || REPAIR_FILTER_EXIT=$?
+      if [[ "$REPAIR_FILTER_EXIT" -eq 0 && -s "$RUN_DIR/answer_repaired.md" ]]; then
+        cp "$RUN_DIR/events.jsonl" "$RUN_DIR/events_pass1.jsonl"
+        "$PYTHON_BIN" - "$RUN_DIR/events.jsonl" "$RUN_DIR/events_repair_norm.jsonl" <<'PYEOF'
+import json, sys
+from pathlib import Path
+sys.path.insert(0, str(Path.cwd() / "backend"))
+from src.utils.scout_evidence import strip_synthetic_completion
+def load(path: Path) -> list[dict]:
+    out = []
+    for ln in path.read_text(encoding="utf-8").splitlines():
+        if not ln.strip():
+            continue
+        try:
+            out.append(json.loads(ln))
+        except ValueError:
+            pass
+    return out
+base = strip_synthetic_completion(load(Path(sys.argv[1])))
+extra = load(Path(sys.argv[2]))
+merged = base + extra
+Path(sys.argv[1]).write_text("".join(json.dumps(ev, ensure_ascii=False) + "\n" for ev in merged), encoding="utf-8")
+PYEOF
+        mv "$RUN_DIR/answer_repaired.md" "$RUN_DIR/answer.md"
+        set +e
+        "$PYTHON_BIN" "$REPO_DIR/backend/scripts/verify_citations.py" \
+          --answer "$RUN_DIR/answer.md" --events "$RUN_DIR/events.jsonl" \
+          --json --annotate > "$RUN_DIR/integrity.json" 2> "$RUN_DIR/integrity.log"
+        INTEGRITY_EXIT=$?
+        set -e
+        ANNOTATED=1
+        if [[ "$INTEGRITY_EXIT" -eq 0 ]]; then
+          REPAIR_STATUS=fixed
+        else
+          REPAIR_STATUS=still_partial
+        fi
+      else
+        rm -f "$RUN_DIR/answer_repaired.md" "$RUN_DIR/events_repair_norm.jsonl"
+        REPAIR_STATUS=failed_empty
+      fi
+    else
+      REPAIR_STATUS="failed_exit_${REPAIR_EXIT}"
+    fi
+    DURATION=$(( $(date +%s) - START_EPOCH ))
+    TOOL_CALLS="$("$PYTHON_BIN" -c 'import json,sys; from pathlib import Path; sys.path.insert(0,str(Path.cwd()/"backend")); from src.utils.scout_evidence import tool_calls; print(len(tool_calls([json.loads(line) for line in sys.stdin if line.strip()])))' < "$RUN_DIR/events.jsonl")"
+  fi
+fi
+
+if [[ "$INTEGRITY_EXIT" -ne 0 && "$ANNOTATED" -eq 0 && -s "$RUN_DIR/integrity.json" ]]; then
+  set +e
+  "$PYTHON_BIN" "$REPO_DIR/backend/scripts/verify_citations.py" \
+    --answer "$RUN_DIR/answer.md" --events "$RUN_DIR/events.jsonl" \
+    --json --annotate > "$RUN_DIR/integrity.json" 2> "$RUN_DIR/integrity.log"
+  INTEGRITY_EXIT=$?
+  set -e
+fi
 INTEGRITY_SUMMARY="$(tail -n 1 "$RUN_DIR/integrity.log" 2>/dev/null || true)"
 
 {
@@ -120,6 +250,7 @@ INTEGRITY_SUMMARY="$(tail -n 1 "$RUN_DIR/integrity.log" 2>/dev/null || true)"
   printf 'tool_calls: %s\n' "$TOOL_CALLS"
   printf 'integrity_exit: %s\n' "$INTEGRITY_EXIT"
   printf 'filter_exit: %s\n' "$FILTER_EXIT"
+  printf 'repair_status: %s\n' "$REPAIR_STATUS"
   printf 'integrity: %s\n' "$INTEGRITY_SUMMARY"
 } > "$RUN_DIR/meta.txt"
 
@@ -127,7 +258,11 @@ STATUS=completed
 if [[ "$ENGINE_EXIT" -ne 0 ]]; then STATUS=error
 elif [[ "$FILTER_EXIT" -ne 0 || "$INTEGRITY_EXIT" -ne 0 ]]; then STATUS=partial
 fi
-echo "# scout-run: ${DURATION}s, engine=${SCOUT_ENGINE}, exit=${ENGINE_EXIT}, tool_calls=${TOOL_CALLS}, integrity_exit=${INTEGRITY_EXIT}, status=${STATUS} ${INTEGRITY_SUMMARY}, artifacts=${RUN_DIR}" >&2
+REPAIR_NOTE=""
+if [[ "$REPAIR_STATUS" != "none" ]]; then
+  REPAIR_NOTE=", repair=${REPAIR_STATUS}"
+fi
+echo "# scout-run: ${DURATION}s, engine=${SCOUT_ENGINE}, exit=${ENGINE_EXIT}, tool_calls=${TOOL_CALLS}, integrity_exit=${INTEGRITY_EXIT}, status=${STATUS}${REPAIR_NOTE} ${INTEGRITY_SUMMARY}, artifacts=${RUN_DIR}" >&2
 
 if [[ -s "$RUN_DIR/answer.md" ]]; then
   if [[ "$ENGINE_EXIT" -ne 0 ]]; then

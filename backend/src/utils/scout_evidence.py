@@ -123,3 +123,109 @@ def ensure_turn_completed(events: list[dict], *, timed_out: bool = False) -> lis
     if last.get("type") == "text" and ((last.get("part") or {}).get("text") or "").strip():
         return events + [{"type": "turn.completed", "synthetic": True}]
     return events
+
+
+def session_id_from_events(events: list[dict]) -> str | None:
+    """Return the OpenCode session ID from a captured JSON event stream."""
+    for event in events:
+        if not isinstance(event, dict):
+            continue
+        for candidate in (
+            event.get("sessionID"),
+            event.get("session_id"),
+            (event.get("part") or {}).get("sessionID") if isinstance(event.get("part"), dict) else None,
+            (event.get("part") or {}).get("session_id") if isinstance(event.get("part"), dict) else None,
+        ):
+            if isinstance(candidate, str) and candidate.strip():
+                return candidate.strip()
+    return None
+
+
+def strip_synthetic_completion(events: list[dict]) -> list[dict]:
+    """Remove trailing synthetic turn.completed markers before appending a repair turn."""
+    out = list(events)
+    while out and out[-1].get("type") == "turn.completed" and out[-1].get("synthetic") is True:
+        out.pop()
+    return out
+
+
+def build_repair_prompt(report: dict) -> str | None:
+    """Build a single-turn fix prompt for repairable verify_citations failures.
+
+    Returns None when the run is already completed or when the failure cannot
+    be resolved by a follow-up turn (infrastructure error, unfinished turn, or
+    already-recorded tool loops).
+    """
+    if not isinstance(report, dict) or report.get("status") != "partial":
+        return None
+    if report.get("verification_error") or report.get("unfinished_run") or report.get("tool_loops"):
+        return None
+
+    items: list[str] = []
+    missing = report.get("keys_missing") or []
+    if missing:
+        items.append(
+            "1) Несуществующие source_key — удали их или замени на реально прочитанные: "
+            + ", ".join(missing)
+        )
+    unread = report.get("keys_unread") or []
+    if unread:
+        items.append(
+            "2) Ключи упомянуты без полного чтения через `show` — раскрой их через `scout show` "
+            "(пакетами до 3 ключей) или убери из ответа: " + ", ".join(unread)
+        )
+    incomplete = report.get("keys_incomplete") or []
+    offsets = report.get("incomplete_offsets") or {}
+    if incomplete:
+        formatted = [
+            f"{key} (content_offset={offsets[key]})" if key in offsets else key
+            for key in incomplete
+        ]
+        items.append(
+            "3) Ключи прочитаны не до конца — дочитай их через `scout show` с указанным "
+            "content_offset и обнови ответ: " + ", ".join(formatted)
+        )
+    quote_issues = report.get("quote_issues") or []
+    if quote_issues:
+        lines = []
+        for issue in quote_issues[:8]:
+            quote = str(issue.get("quote") or "")
+            reason = issue.get("reason")
+            bound_key = issue.get("bound_key")
+            preview = quote if len(quote) <= 160 else quote[:157] + "..."
+            if reason == "unbound":
+                lines.append(
+                    f"  - нет source_key в том же абзаце/пункте/строке таблицы (поставь ключ рядом или сними кавычки): {preview}"
+                )
+            else:
+                target = f"источника {bound_key}" if bound_key else "указанного источника"
+                lines.append(
+                    f"  - не совпало посимвольно с текстом {target} (сними кавычки и переформулируй своими словами, либо вставь точный фрагмент из CONTENT/VISUAL): {preview}"
+                )
+        items.append("4) Неподтверждённые цитаты в кавычках:\n" + "\n".join(lines))
+    else:
+        unverified = report.get("quotes_unverified") or []
+        if unverified:
+            lines = [
+                f"  - сними кавычки и переформулируй, либо проверь точность и наличие source_key рядом: {q[:160]}"
+                for q in unverified[:8]
+            ]
+            items.append("4) Неподтверждённые цитаты в кавычках:\n" + "\n".join(lines))
+
+    if report.get("uncited_answer"):
+        items.append(
+            "5) В ответе нет подтверждённых source_key (и не завершён протокол отсутствия сигнала: "
+            "минимум 3 разных успешных search + digest). Добавь source_key прочитанных источников "
+            "либо заверши проверку."
+        )
+
+    if not items:
+        return None
+
+    return (
+        "Автоматическая проверка целостности ответа (verify_citations) нашла конкретные нарушения:\n\n"
+        + "\n".join(items)
+        + "\n\nИсправь только эти нарушения (при необходимости дочитай указанные ключи через `scout show`, "
+        "не повторяй уже сделанные поиски). Затем выведи ПОЛНЫЙ исправленный финальный ответ целиком — "
+        "без извинений и без комментариев о правках."
+    )
