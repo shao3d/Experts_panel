@@ -72,6 +72,7 @@
 
 | YouTube ID | Название | Сегментов | Опубликовано |
 |---|---|---:|---|
+| `2YsMcM2tZTs` | How to Make AI Anime Like a PRO (ft. Aiden Guo) | 20 | 2026-11-02 |
 | `8TEOTQ7R7q0` | Remaking a $500M Horror Movie as an AI Short Film | 40 | 2026-10-15 |
 | `mbEo8tn2BZA` | I Tried The Viral AI Music Video Trend (I Show Every Prompt) | 26 | 2026-09-25 |
 | `cCDn0Z6AdmM` | I Made a 5M View Live Action Naruto Film on a Budget | 21 | 2026-09-18 |
@@ -86,4 +87,4 @@
 | `0d8pqU8JRrY` | How to Make 3D Animations With GPT 6 Astra (No Blender Needed) | 38 | 2026-09-19 |
 | `2b3Z4rW5VJc` | STOP Wasting Credits & Master Seedance 2.5 | 11 | 2026-08-21 |
 
-Итого: **37** видео, **913** сегментов.
+Итого: **38** видео, **933** сегментов.
