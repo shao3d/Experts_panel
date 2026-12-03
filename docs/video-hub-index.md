@@ -17,6 +17,12 @@
 |---|---|---:|---|
 | `6dNnvhoR3YY` | I Tested 3 AI Video Generators: Which One Has the Best Character Consistency? | 16 | 2026-05-26 |
 
+## Bla Bla about AI
+
+| YouTube ID | Название | Сегментов | Опубликовано |
+|---|---|---:|---|
+| `RjVoaps99AA` | НОВЫЙ способ добиться идеальной консистентности персонажей в ИИ видео | 12 | 2026-11-02 |
+
 ## Dan Kieft
 
 | YouTube ID | Название | Сегментов | Опубликовано |
@@ -87,4 +93,4 @@
 | `0d8pqU8JRrY` | How to Make 3D Animations With GPT 6 Astra (No Blender Needed) | 38 | 2026-09-19 |
 | `2b3Z4rW5VJc` | STOP Wasting Credits & Master Seedance 2.5 | 11 | 2026-08-21 |
 
-Итого: **38** видео, **933** сегментов.
+Итого: **39** видео, **945** сегментов.
