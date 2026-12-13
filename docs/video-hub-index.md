@@ -8,6 +8,7 @@
 
 | YouTube ID | Название | Сегментов | Опубликовано |
 |---|---|---:|---|
+| `tPiEPzy2JKU` | Claude Makes Insane Videos Now (It Can Replace Seedance) | 27 | 2026-11-17 |
 | `9oCppy1gZpo` | The AI Video Workflow Nobody Is Talking About (Full Breakdown) | 29 | 2026-09-21 |
 | `5y20tE7zo40` | The Level of AI Video Most People Never Reach... | 33 | 2026-09-09 |
 
@@ -94,4 +95,4 @@
 | `0d8pqU8JRrY` | How to Make 3D Animations With GPT 6 Astra (No Blender Needed) | 38 | 2026-09-19 |
 | `2b3Z4rW5VJc` | STOP Wasting Credits & Master Seedance 2.5 | 11 | 2026-08-21 |
 
-Итого: **40** видео, **964** сегментов.
+Итого: **41** видео, **991** сегментов.
