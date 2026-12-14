@@ -8,11 +8,12 @@ const execFileAsync = promisify(execFile)
 const SCOUT_AGENT = "expert-scout"
 
 interface ScoutArgs {
-  command: "experts" | "videos" | "lessons" | "search" | "lesson_search" | "digest" | "show"
+  command: "experts" | "videos" | "lessons" | "search" | "lesson_search" | "digest" | "show" | "matrix_map"
   query?: string
   experts?: string
   group?: string
   scope?: "default" | "ai"
+  domain?: string
   author?: string
   cell?: string
   recent_days?: number
@@ -56,9 +57,9 @@ export default Plugin.define({
           properties: {
             command: {
               type: "string",
-              enum: ["experts", "videos", "lessons", "search", "lesson_search", "digest", "show"],
+              enum: ["experts", "videos", "lessons", "search", "lesson_search", "digest", "show", "matrix_map"],
               description:
-                "experts = roster; videos = VideoHub catalog; lessons = compact TOC of all owner lessons; search = hybrid search (supports scope=default for visual+video_hub+lessons in one call); lesson_search = owner lesson text search; digest = previews; show = full source",
+                "experts = roster; videos = VideoHub catalog; lessons = compact TOC of all owner lessons; search = hybrid search (supports scope=default for visual+video_hub+lessons in one call); lesson_search = owner lesson text search; digest = previews; show = full source; matrix_map = compact AI navigation map of the Knowledge Matrix (navigation only, never evidence); supports scope=ai and domain",
             },
             query: {
               type: "string",
@@ -77,7 +78,12 @@ export default Plugin.define({
               type: "string",
               enum: ["default", "ai"],
               description:
-                "search only: scope=default searches visual + video_hub + owner lessons (with full lessons TOC) in one call using a single embedding; scope=ai searches all 22 tech/tech_business AI experts in one call using a single embedding (no visual, video_hub, or lessons); mutually exclusive with experts, group, author, and cell",
+                "search: scope=default searches visual + video_hub + owner lessons (with full lessons TOC) in one call using a single embedding; scope=ai searches all 22 tech/tech_business AI experts in one call using a single embedding (no visual, video_hub, or lessons); mutually exclusive with experts, group, author, and cell. matrix_map: only ai (or omit)",
+            },
+            domain: {
+              type: "string",
+              description:
+                "matrix_map only: domain_id whose AI cells should be expanded (e.g. agent_ops); omit for the compact domain overview",
             },
             author: {
               type: "string",
@@ -184,8 +190,16 @@ export default Plugin.define({
           const argv: string[] = [helper, args.command]
           const scopeSelectors = [args.experts, args.group, args.scope].filter(Boolean).length
           if (scopeSelectors > 1) throw new Error("experts, group, and scope are mutually exclusive")
-          if (args.scope && args.command !== "search")
-            throw new Error("scope is supported only by search")
+          if (args.scope && !["search", "matrix_map"].includes(args.command))
+            throw new Error("scope is supported only by search and matrix_map")
+          if (args.command === "matrix_map") {
+            if (args.experts || args.group)
+              throw new Error("matrix_map supports only scope=ai; experts and group are not allowed")
+            if (args.scope && args.scope !== "ai")
+              throw new Error("matrix_map supports only scope=ai")
+          }
+          if (args.domain && args.command !== "matrix_map")
+            throw new Error("domain is supported only by matrix_map")
           if (args.video_id && !["videos", "digest"].includes(args.command))
             throw new Error("video_id is supported by videos and digest")
           if ((args.author || args.cell) && !["videos", "digest", "search"].includes(args.command))
@@ -215,6 +229,9 @@ export default Plugin.define({
               if (args.freshness) argv.push("--freshness", String(args.freshness))
               if (args.cursor !== undefined) argv.push("--cursor", String(args.cursor))
             }
+          } else if (args.command === "matrix_map") {
+            if (args.scope) argv.push("--scope", args.scope)
+            if (args.domain) argv.push("--domain", args.domain)
           } else if (args.command === "digest") {
             if (!args.experts && !args.group) {
               throw new Error("command=digest requires --experts or --group scope")

@@ -134,6 +134,20 @@ def test_roster_catalog_run_allows_keyless_answer(verifier):
     assert strict['status'] == 'partial' and strict['catalog_only_run'] is False
 
 
+def test_matrix_map_is_navigation_and_never_grounds_a_keyless_answer(verifier):
+    """The Knowledge Matrix is navigation, not a catalog the answer may cite."""
+    def event(command):
+        return {'type':'tool_use','part':{'tool':'scout','state':{'status':'completed','input':{'command':command},'output':'{}'}}}
+    stop = {'type':'step_finish','part':{'reason':'stop'}}
+    answer = 'Матрица Знаний — навигационная карта доменов и ячеек.'
+    report = verifier.assess_answer(
+        answer, [event('matrix_map'), stop], lookup_unread=False
+    )
+    assert report['status'] == 'partial'
+    assert report['uncited_answer'] is True
+    assert report['catalog_only_run'] is False
+
+
 def test_detect_loops_flags_three_identical_calls(verifier, tmp_path):
     def ev(args, typ="tool_use"):
         return {"type": typ, "part": {"type": "tool", "tool": "scout", "state": {"input": args}}}

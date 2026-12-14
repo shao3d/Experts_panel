@@ -50,6 +50,13 @@ MAX_DIGEST_TEXT = 400
 MAX_DIGEST_CHARS = 12000
 MAX_SHOW_CHARS = 8000
 MAX_SHOW_KEYS = 3
+# The Knowledge Matrix is a navigation aid, never evidence: it only points at
+# cells and experts, which the scout must still read with `show` before citing.
+MATRIX_NAVIGATION_MAX_BYTES = 6144
+MATRIX_USAGE_NOTE = (
+    "Navigation map only, not evidence: pick a domain or cell, then read the "
+    "actual sources with show before citing them."
+)
 # Soft freshness mirrors HybridRetrievalService: linear decay over one year,
 # capped at 0.7, applied to both retrievers before the RRF merge.
 FRESHNESS_MAX_PENALTY = 0.7
@@ -1134,6 +1141,308 @@ def cmd_search(args: argparse.Namespace) -> int:
     return 0
 
 
+def _matrix_path(backend_dir: Path) -> Path:
+    """Resolve the Knowledge Matrix path from the backend directory."""
+    return (
+        backend_dir.parent
+        / "output"
+        / "expert_admission"
+        / "knowledge_matrix"
+        / "knowledge_matrix.json"
+    )
+
+
+def _matrix_corpus_data_as_of(
+    backend_dir: Path, expert_ids: list[str], raw_db: str | None = None
+) -> str | None:
+    """Newest post timestamp across the scoped experts; None if unavailable."""
+    if not expert_ids:
+        return None
+    try:
+        db_path = _resolve_db_path(backend_dir, raw_db)
+        with _connect(db_path) as conn:
+            placeholders = ",".join("?" for _ in expert_ids)
+            row = conn.execute(
+                "SELECT MAX(created_at) FROM posts "
+                f"WHERE expert_id IN ({placeholders})",
+                expert_ids,
+            ).fetchone()
+    except (sqlite3.Error, OSError, RuntimeError):
+        return None
+    return row[0] if row and row[0] else None
+
+
+def _load_matrix(backend_dir: Path) -> dict[str, Any] | None:
+    """Load the matrix without resolving passports; None means unavailable."""
+    try:
+        payload = json.loads(_matrix_path(backend_dir).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(payload, dict) or not isinstance(payload.get("cells"), list):
+        return None
+    return payload
+
+
+def _matrix_cell_experts(
+    cell: dict[str, Any], ai_ids: set[str]
+) -> tuple[list[str], list[str]]:
+    """Return (primary, supporting) experts inside the AI scope for one cell."""
+    primary: list[str] = []
+    supporting: list[str] = []
+    contributors = cell.get("contributors")
+    if not isinstance(contributors, list):
+        return primary, supporting
+    for contributor in contributors:
+        if not isinstance(contributor, dict):
+            continue
+        expert_id = contributor.get("expert_id")
+        if not isinstance(expert_id, str) or expert_id not in ai_ids:
+            continue
+        target = primary if contributor.get("source_role") == "primary" else supporting
+        if expert_id not in target:
+            target.append(expert_id)
+    if primary:
+        supporting = [expert_id for expert_id in supporting if expert_id not in primary]
+    return primary, supporting
+
+
+def _matrix_scoped_cells(
+    matrix: dict[str, Any], ai_ids: set[str]
+) -> list[tuple[dict[str, Any], list[str], list[str]]]:
+    scoped: list[tuple[dict[str, Any], list[str], list[str]]] = []
+    for cell in matrix.get("cells", []):
+        if not isinstance(cell, dict):
+            continue
+        primary, supporting = _matrix_cell_experts(cell, ai_ids)
+        if primary or supporting:
+            scoped.append((cell, primary, supporting))
+    return scoped
+
+
+def _matrix_navigation_payload(
+    matrix: dict[str, Any],
+    *,
+    scope: str,
+    ai_ids: set[str],
+    data_as_of: str | None,
+) -> dict[str, Any]:
+    domains: dict[str, dict[str, list[str]]] = {}
+    scoped = _matrix_scoped_cells(matrix, ai_ids)
+    for cell, primary, supporting in scoped:
+        domain_id = str(cell.get("domain_id") or "unknown")
+        entry = domains.setdefault(
+            domain_id, {"subdomains": [], "primary": [], "supporting": []}
+        )
+        subdomain_id = cell.get("subdomain_id")
+        if (
+            isinstance(subdomain_id, str)
+            and subdomain_id
+            and subdomain_id not in entry["subdomains"]
+        ):
+            entry["subdomains"].append(subdomain_id)
+        for expert_id in primary:
+            if expert_id not in entry["primary"]:
+                entry["primary"].append(expert_id)
+        for expert_id in supporting:
+            if expert_id not in entry["supporting"]:
+                entry["supporting"].append(expert_id)
+
+    domain_payload = []
+    for domain_id in sorted(domains):
+        entry = domains[domain_id]
+        domain_payload.append(
+            {
+                "domain_id": domain_id,
+                "subdomains": entry["subdomains"],
+                "primary_experts": entry["primary"],
+                "supporting_experts": [
+                    expert_id
+                    for expert_id in entry["supporting"]
+                    if expert_id not in entry["primary"]
+                ],
+            }
+        )
+    return {
+        "status": "completed",
+        "scope": scope,
+        "purpose": "navigation_only_not_evidence",
+        "matrix_created_at": matrix.get("created_at"),
+        "corpus_data_as_of": data_as_of,
+        "cell_count": len(scoped),
+        "domains": domain_payload,
+        "usage_note": MATRIX_USAGE_NOTE,
+    }
+
+
+def _matrix_domain_payload(
+    matrix: dict[str, Any],
+    *,
+    scope: str,
+    ai_ids: set[str],
+    data_as_of: str | None,
+    domain_id: str,
+) -> dict[str, Any]:
+    scoped = _matrix_scoped_cells(matrix, ai_ids)
+    known_domains = {
+        str(cell.get("domain_id") or "unknown")
+        for cell, _, _ in scoped
+    }
+    cells = []
+    for cell, primary, supporting in scoped:
+        if str(cell.get("domain_id") or "unknown") != domain_id:
+            continue
+        intents = cell.get("query_intent_ids")
+        cells.append(
+            {
+                "matrix_cell_id": cell.get("matrix_cell_id"),
+                "subdomain_id": cell.get("subdomain_id"),
+                "subdomain_name": cell.get("subdomain_name"),
+                "query_intent_ids": intents if isinstance(intents, list) else [],
+                "primary_experts": primary,
+                "supporting_experts": supporting,
+            }
+        )
+    payload: dict[str, Any] = {
+        "status": "completed",
+        "scope": scope,
+        "purpose": "navigation_only_not_evidence",
+        "matrix_created_at": matrix.get("created_at"),
+        "corpus_data_as_of": data_as_of,
+        "domain": domain_id,
+        "cell_count": len(cells),
+        "cells": cells,
+        "usage_note": MATRIX_USAGE_NOTE,
+    }
+    if not cells and domain_id not in known_domains:
+        payload["warnings"] = [f"unknown_domain: {domain_id}"]
+    return payload
+
+
+def _matrix_unavailable_payload(
+    *, scope: str, data_as_of: str | None, domain_id: str | None
+) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "status": "partial",
+        "scope": scope,
+        "purpose": "navigation_only_not_evidence",
+        "matrix_created_at": None,
+        "corpus_data_as_of": data_as_of,
+    }
+    if domain_id is None:
+        payload["cell_count"] = 0
+        payload["domains"] = []
+    else:
+        payload["domain"] = domain_id
+        payload["cell_count"] = 0
+        payload["cells"] = []
+    payload["warnings"] = ["matrix_unavailable"]
+    payload["usage_note"] = MATRIX_USAGE_NOTE
+    return payload
+
+
+def _print_matrix_map(payload: dict[str, Any], *, as_json: bool) -> None:
+    if as_json:
+        # Compact JSON keeps the navigation payload well under the 6 KiB cap
+        # even when every domain is listed.
+        encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+        if "domains" in payload and len(encoded.encode("utf-8")) > MATRIX_NAVIGATION_MAX_BYTES:
+            # Honest degradation if the matrix ever grows past the navigation
+            # budget: emit the envelope and a warning instead of oversized JSON.
+            payload = {
+                "status": "partial",
+                "scope": payload.get("scope"),
+                "purpose": payload.get("purpose"),
+                "matrix_created_at": payload.get("matrix_created_at"),
+                "corpus_data_as_of": payload.get("corpus_data_as_of"),
+                "cell_count": payload.get("cell_count"),
+                "domains": [],
+                "warnings": ["navigation_payload_too_large"],
+                "usage_note": payload.get("usage_note"),
+            }
+            encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+        print(encoded)
+        return
+    if payload.get("status") == "partial":
+        print(
+            f"# matrix_map {payload['status']} "
+            f"warnings={', '.join(payload.get('warnings', []))}"
+        )
+        print(f"# {MATRIX_USAGE_NOTE}")
+        return
+    print(
+        f"# matrix_map scope={payload['scope']} "
+        f"cells={payload['cell_count']} "
+        f"created_at={payload['matrix_created_at']} "
+        f"corpus_data_as_of={payload['corpus_data_as_of']}"
+    )
+    print(f"# {payload['usage_note']}")
+    if "domains" in payload:
+        for domain in payload["domains"]:
+            primary = ",".join(domain["primary_experts"]) or "-"
+            supporting = ",".join(domain["supporting_experts"]) or "-"
+            subdomains = ",".join(domain["subdomains"]) or "-"
+            print(
+                f"- {domain['domain_id']} "
+                f"[subdomains={subdomains}] "
+                f"primary={primary} supporting={supporting}"
+            )
+        return
+    for cell in payload["cells"]:
+        intents = ",".join(cell["query_intent_ids"]) or "-"
+        primary = ",".join(cell["primary_experts"]) or "-"
+        supporting = ",".join(cell["supporting_experts"]) or "-"
+        print(
+            f"- {cell['matrix_cell_id']} "
+            f"[{cell['subdomain_id']}] {cell['subdomain_name'] or ''}"
+        )
+        print(
+            f"  intents={intents} primary={primary} supporting={supporting}"
+        )
+    if payload.get("warnings"):
+        print(f"# warnings: {'; '.join(payload['warnings'])}")
+
+
+def cmd_matrix_map(args: argparse.Namespace) -> int:
+    backend_dir = _resolve_backend_dir()
+    scope = getattr(args, "scope", None) or "ai"
+    domain_id = getattr(args, "domain", None)
+    if str(backend_dir) not in sys.path:
+        sys.path.insert(0, str(backend_dir))
+    try:
+        from src.expert_groups import resolve_expert_scope
+    except ImportError as exc:  # pragma: no cover - broken checkout
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    try:
+        ai_experts = resolve_expert_scope(scope)
+    except KeyError:
+        print(f"error: unknown scope: {scope}", file=sys.stderr)
+        return 2
+    ai_ids = set(ai_experts)
+    data_as_of = _matrix_corpus_data_as_of(
+        backend_dir, sorted(ai_ids), getattr(args, "db", None)
+    )
+    matrix = _load_matrix(backend_dir)
+    if matrix is None:
+        payload = _matrix_unavailable_payload(
+            scope=scope, data_as_of=data_as_of, domain_id=domain_id
+        )
+    elif domain_id is None:
+        payload = _matrix_navigation_payload(
+            matrix, scope=scope, ai_ids=ai_ids, data_as_of=data_as_of
+        )
+    else:
+        payload = _matrix_domain_payload(
+            matrix,
+            scope=scope,
+            ai_ids=ai_ids,
+            data_as_of=data_as_of,
+            domain_id=domain_id,
+        )
+    _print_matrix_map(payload, as_json=bool(getattr(args, "json", False)))
+    return 0
+
+
 def _parse_source_key(raw: str) -> tuple[str, int]:
     expert_id, _, message_id = raw.partition(":")
     if not expert_id or not message_id.isdigit():
@@ -1485,6 +1794,23 @@ def build_parser() -> argparse.ArgumentParser:
     lessons_cmd = subparsers.add_parser("lessons", help="Compact table of contents of all published owner lessons")
     lessons_cmd.add_argument("--json", action="store_true", help="Machine-readable JSON output")
 
+    matrix_map = subparsers.add_parser(
+        "matrix_map",
+        help="Compact AI navigation map of the Knowledge Matrix (not evidence)",
+    )
+    matrix_map.add_argument(
+        "--scope",
+        choices=["ai"],
+        default="ai",
+        help="Expert scope; only ai (22 tech/tech_business experts) is supported",
+    )
+    matrix_map.add_argument(
+        "--domain",
+        default=None,
+        help="Return every AI cell of one domain_id instead of the domain overview",
+    )
+    matrix_map.add_argument("--json", action="store_true", help="Machine-readable JSON output")
+
     search = subparsers.add_parser("search", help="Hybrid FTS5 + vector search over posts")
     search.add_argument("query", help="Search query (natural language or keywords)")
     selection = search.add_mutually_exclusive_group()
@@ -1566,6 +1892,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_videos(args)
     if args.command == "lessons":
         return cmd_lessons(args)
+    if args.command == "matrix_map":
+        return cmd_matrix_map(args)
     if args.command == "search":
         return cmd_search(args)
     if args.command == "lesson_search":

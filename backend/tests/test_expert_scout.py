@@ -1020,3 +1020,117 @@ def test_ai_scope_search_rejects_author_and_cell_filters(
         assert scout.cmd_search(args) == 2
         stderr = capsys.readouterr().err
         assert "--scope ai" in stderr and flag in stderr
+
+
+MATRIX_VISUAL_DECOY_IDS = (
+    "strangedalle",
+    "acidcrunch",
+    "cgevent",
+    "neyrograph",
+    "iideyalogiya",
+    "video_hub",
+)
+
+
+def _assert_no_visual_leak(raw: str) -> None:
+    leaked = [expert_id for expert_id in MATRIX_VISUAL_DECOY_IDS if expert_id in raw]
+    assert leaked == []
+
+
+def test_matrix_map_navigation_is_bounded_and_ai_only(scout, capsys):
+    assert scout.main(["matrix_map", "--scope", "ai", "--json"]) == 0
+    raw = capsys.readouterr().out
+
+    assert len(raw.encode("utf-8")) <= 6144
+    payload = json.loads(raw)
+    assert payload["status"] == "completed"
+    assert payload["scope"] == "ai"
+    assert payload["purpose"] == "navigation_only_not_evidence"
+    assert payload["cell_count"] == 51
+    assert payload["domains"]
+    _assert_no_visual_leak(raw)
+
+    from src.expert_groups import resolve_expert_scope
+
+    ai_ids = set(resolve_expert_scope("ai"))
+    for domain in payload["domains"]:
+        assert set(domain["primary_experts"]) <= ai_ids
+        assert set(domain["supporting_experts"]) <= ai_ids
+        # Primary wins over supporting inside one domain.
+        assert not set(domain["primary_experts"]) & set(domain["supporting_experts"])
+        assert domain["subdomains"] == list(dict.fromkeys(domain["subdomains"]))
+
+        assert scout.main(
+            ["matrix_map", "--scope", "ai", "--domain", domain["domain_id"], "--json"]
+        ) == 0
+        domain_raw = capsys.readouterr().out
+        _assert_no_visual_leak(domain_raw)
+        detail = json.loads(domain_raw)
+        assert detail["status"] == "completed"
+        assert detail["domain"] == domain["domain_id"]
+        assert detail["cell_count"] == len(detail["cells"]) > 0
+        for cell in detail["cells"]:
+            assert isinstance(cell["query_intent_ids"], list)
+            assert set(cell["primary_experts"]) <= ai_ids
+            assert set(cell["supporting_experts"]) <= ai_ids
+
+
+def test_matrix_map_domain_view_exposes_agent_ops_cells(scout, capsys):
+    assert scout.main(["matrix_map", "--domain", "agent_ops", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+
+    assert payload["status"] == "completed"
+    assert payload["scope"] == "ai"
+    assert payload["purpose"] == "navigation_only_not_evidence"
+    assert payload["domain"] == "agent_ops"
+    assert payload["cell_count"] == len(payload["cells"]) > 0
+    for cell in payload["cells"]:
+        assert cell["matrix_cell_id"].startswith("agent_ops/")
+        assert cell["subdomain_id"] and cell["subdomain_name"]
+        assert cell["query_intent_ids"]
+        assert cell["primary_experts"] or cell["supporting_experts"]
+        assert not set(cell["primary_experts"]) & set(cell["supporting_experts"])
+
+
+def test_matrix_map_degrades_when_matrix_file_is_missing(
+    scout, monkeypatch, capsys, tmp_path
+):
+    monkeypatch.setattr(
+        scout, "_matrix_path", lambda backend_dir: tmp_path / "missing.json"
+    )
+    monkeypatch.setattr(scout, "_matrix_corpus_data_as_of", lambda *a, **kw: None)
+
+    assert scout.main(["matrix_map", "--scope", "ai", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["status"] == "partial"
+    assert payload["scope"] == "ai"
+    assert payload["purpose"] == "navigation_only_not_evidence"
+    assert "matrix_unavailable" in payload["warnings"]
+    assert payload["domains"] == []
+
+    assert scout.main(["matrix_map", "--domain", "agent_ops", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["status"] == "partial"
+    assert "matrix_unavailable" in payload["warnings"]
+    assert payload["cells"] == []
+
+
+def test_matrix_map_degrades_on_broken_json(scout, monkeypatch, capsys, tmp_path):
+    matrix = tmp_path / "knowledge_matrix.json"
+    matrix.write_text("{not valid json", encoding="utf-8")
+    monkeypatch.setattr(scout, "_matrix_path", lambda backend_dir: matrix)
+    monkeypatch.setattr(scout, "_matrix_corpus_data_as_of", lambda *a, **kw: None)
+
+    assert scout.main(["matrix_map", "--scope", "ai", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["status"] == "partial"
+    assert payload["warnings"] == ["matrix_unavailable"]
+    assert payload["domains"] == []
+
+    # A dict without a cells list is also unavailable, not a crash.
+    matrix.write_text('{"created_at": "2026-01-01"}', encoding="utf-8")
+    assert scout.main(["matrix_map", "--scope", "ai", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["status"] == "partial"
+    assert payload["warnings"] == ["matrix_unavailable"]
+
