@@ -96,13 +96,13 @@ def synthetic_corpus(scout, tmp_path, monkeypatch):
             CREATE TABLE posts (
                 post_id INTEGER PRIMARY KEY, expert_id TEXT,
                 telegram_message_id INTEGER, channel_username TEXT,
-                created_at TEXT, author_name TEXT, author_id TEXT,
+                channel_id TEXT, created_at TEXT, author_name TEXT, author_id TEXT,
                 message_text TEXT, reply_count INTEGER, view_count INTEGER,
                 media_metadata TEXT
             );
             CREATE TABLE comments (
-                post_id INTEGER, comment_text TEXT, author_name TEXT,
-                author_id TEXT, created_at TEXT
+                comment_id INTEGER PRIMARY KEY, post_id INTEGER, comment_text TEXT,
+                author_name TEXT, author_id TEXT, created_at TEXT
             );
             CREATE TABLE links (source_post_id INTEGER, target_post_id INTEGER);
         """)
@@ -110,7 +110,7 @@ def synthetic_corpus(scout, tmp_path, monkeypatch):
             conn.execute("INSERT INTO expert_metadata VALUES (?)", (expert,))
             for number in range(1, 24):
                 conn.execute(
-                    "INSERT INTO posts VALUES (NULL, ?, ?, ?, ?, ?, NULL, ?, 0, 0, NULL)",
+                    "INSERT INTO posts VALUES (NULL, ?, ?, ?, NULL, ?, ?, NULL, ?, 0, 0, NULL)",
                     (expert, number, expert, f"2026-01-{number:02d} 00:00:00",
                      "Test author", "Synthetic source text. " * 40),
                 )
@@ -485,8 +485,8 @@ def show_conn():
         """
         CREATE TABLE posts (
             post_id INTEGER PRIMARY KEY, expert_id TEXT, telegram_message_id INTEGER,
-            channel_username TEXT, created_at TEXT, author_name TEXT, author_id TEXT,
-            message_text TEXT, reply_count INTEGER, view_count INTEGER,
+            channel_username TEXT, channel_id TEXT, created_at TEXT, author_name TEXT,
+            author_id TEXT, message_text TEXT, reply_count INTEGER, view_count INTEGER,
             media_metadata TEXT
         )
         """
@@ -713,6 +713,162 @@ def test_show_has_explicit_continuation_and_author(scout, show_conn, monkeypatch
     args.json, args.content_offset = False, 0
     scout.cmd_show(args)
     assert 'AUTHOR: Youri van Hofwegen' in capsys.readouterr().out
+
+
+def test_normalize_channel_author_id_prefix_and_fallback(scout, show_conn):
+    from src.expert_comment_authors import normalize_channel_author_id
+
+    assert normalize_channel_author_id("channel55", None) == "55"
+    # Only a prefix at the very start is stripped, never an inner occurrence.
+    assert normalize_channel_author_id("mychannel55", None) == "mychannel55"
+    # NULL/empty post author id falls back to the channel id.
+    assert normalize_channel_author_id(None, "channel123") == "123"
+    assert normalize_channel_author_id("", "channel123") == "123"
+    assert normalize_channel_author_id("channel", None) is None
+    assert normalize_channel_author_id(None, None) is None
+
+    # The same fallback is used when reading posts with author_id IS NULL.
+    show_conn.execute(
+        "INSERT INTO posts (post_id, expert_id, telegram_message_id, channel_username,"
+        " channel_id, created_at, author_name, author_id, message_text)"
+        " VALUES (30, 'fallback_expert', 30, 'fallback', 'channel777',"
+        " '2026-01-01 00:00:00', 'Fallback', NULL, 'post text')"
+    )
+    show_conn.execute(
+        "INSERT INTO comments VALUES (300, 30, 'reply from channel', '777',"
+        " 'Fallback', '2026-01-01 01:00:00')"
+    )
+    item = scout._collect_show_payload(show_conn, ["fallback_expert:30"], 5)[0]
+    assert item["comments"][0]["is_author"] is True
+    assert item["comments"][0]["evidence_role"] == "author"
+    assert item["community_total"] == 0
+
+
+def test_verified_personal_author_comment_is_author(scout, show_conn):
+    from src.expert_comment_authors import (
+        VERIFIED_PERSONAL_AUTHORS,
+        verified_personal_author_ids,
+    )
+
+    assert set(VERIFIED_PERSONAL_AUTHORS) == {
+        "neuraldeep",
+        "glebkudr",
+        "ostrikov",
+        "llm_under_hood",
+        "rodion_mostovoy",
+    }
+    assert verified_personal_author_ids("llm_under_hood") == ("65341407",)
+    assert verified_personal_author_ids("unknown_expert") == ()
+
+    show_conn.execute(
+        "INSERT INTO posts (post_id, expert_id, telegram_message_id, channel_username,"
+        " channel_id, created_at, author_name, author_id, message_text)"
+        " VALUES (31, 'llm_under_hood', 937, 'llm_under_hood', '937',"
+        " '2026-09-11 10:00:00', 'Rinat Abdullin', 'channel937', 'post text')"
+    )
+    show_conn.execute(
+        "INSERT INTO comments VALUES (310, 31, 'personal reply', '65341407',"
+        " 'Rinat Abdullin', '2026-09-11 11:00:00')"
+    )
+    show_conn.execute(
+        "INSERT INTO comments VALUES (311, 31, 'third-party reply', '999',"
+        " 'Someone Else', '2026-09-11 12:00:00')"
+    )
+    item = scout._collect_show_payload(show_conn, ["llm_under_hood:937"], 10)[0]
+    by_id = {comment["comment_id"]: comment for comment in item["comments"]}
+
+    assert by_id[310]["is_author"] is True
+    assert by_id[310]["evidence_role"] == "author"
+    assert by_id[311]["is_author"] is False
+    assert by_id[311]["evidence_role"] == "community"
+    assert item["community_total"] == 1
+    assert item["community_returned"] == 1
+    assert item["community_omitted"] == 0
+
+
+def test_min_comment_chars_keeps_short_author_reply(scout, show_conn):
+    show_conn.execute(
+        "INSERT INTO posts (post_id, expert_id, telegram_message_id, channel_username,"
+        " channel_id, created_at, author_name, author_id, message_text)"
+        " VALUES (32, 'min_chars_expert', 32, 'min_chars', 'channel777',"
+        " '2026-02-01 00:00:00', 'Author', 'channel777', 'post text')"
+    )
+    show_conn.execute(
+        "INSERT INTO comments VALUES (320, 32, 'ok!', '777', 'Author',"
+        " '2026-02-01 01:00:00')"
+    )
+    show_conn.execute(
+        "INSERT INTO comments VALUES (321, 32, 'spam', '888', 'Flooder',"
+        " '2026-02-01 01:01:00')"
+    )
+    show_conn.execute(
+        "INSERT INTO comments VALUES (322, 32, ?, '889', 'Writer',"
+        " '2026-02-01 01:02:00')",
+        ("substantive community reply " * 5,),
+    )
+    item = scout._collect_show_payload(
+        show_conn, ["min_chars_expert:32"], 10, min_comment_chars=80
+    )[0]
+    by_id = {comment["comment_id"]: comment for comment in item["comments"]}
+
+    assert by_id[320]["evidence_role"] == "author"  # short author reply survives
+    assert 321 not in by_id  # short community flood is filtered
+    assert by_id[322]["evidence_role"] == "community"
+    assert item["community_total"] == 2
+    assert item["community_returned"] == 1
+    assert item["community_omitted"] == 1
+
+
+def test_comment_ids_load_exact_comments_and_report_missing(scout, show_conn):
+    # Explicit ids bypass --comments-limit 0 and --min-comment-chars 80.
+    item = scout._collect_show_payload(
+        show_conn,
+        ["acidcrunch:2062"],
+        0,
+        min_comment_chars=80,
+        comment_ids=[6, 21],
+    )[0]
+    assert [comment["comment_id"] for comment in item["comments"]] == [6, 21]
+    by_id = {comment["comment_id"]: comment for comment in item["comments"]}
+    assert by_id[6]["evidence_role"] == "community"
+    assert by_id[21]["evidence_role"] == "author"
+    assert item["community_total"] == 6
+    assert item["community_returned"] == 1
+    assert item["community_omitted"] == 5
+    assert "missing_comment_ids" not in item
+
+    # Comment 6 belongs to post 1, so requesting it for post 2 must not leak it.
+    foreign = scout._collect_show_payload(
+        show_conn, ["acidcrunch:2070"], 5, comment_ids=[6, 999999]
+    )[0]
+    assert foreign["comments"] == []
+    assert foreign["missing_comment_ids"] == [6, 999999]
+    assert foreign["status"] == "partial"
+    assert foreign["warnings"] == ["missing_comment_ids: 6, 999999"]
+    assert "community 5" not in json.dumps(foreign, ensure_ascii=False)
+    assert "author answer" not in json.dumps(foreign, ensure_ascii=False)
+
+
+def test_show_text_prints_comment_ids(scout, show_conn, monkeypatch, capsys):
+    _mock_corpus(scout, monkeypatch, show_conn)
+    args = scout.build_parser().parse_args(
+        ["show", "acidcrunch:2062", "--comments-limit", "0", "--comment-ids", "6,21"]
+    )
+    assert scout.cmd_show(args) == 0
+    out = capsys.readouterr().out
+    assert "[#c6]" in out
+    assert "[#c21]" in out
+    assert "[AUTHOR] Acid" in out
+    assert "[COMMUNITY] user5" in out
+
+
+def test_show_rejects_invalid_comment_ids(scout, capsys):
+    for raw in ["abc", "1,,2", "0", "-1", ",".join(str(i) for i in range(1, 52))]:
+        args = scout.build_parser().parse_args(
+            ["show", "acidcrunch:2062", "--comment-ids", raw]
+        )
+        assert scout.cmd_show(args) == 2
+        assert "error" in capsys.readouterr().err
 
 
 def test_digest_missing_expert_is_incomplete_scope(scout,show_conn,monkeypatch,capsys):

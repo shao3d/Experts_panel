@@ -31,6 +31,8 @@ interface ScoutArgs {
   page?: number
   expand?: number
   comments_limit?: number
+  min_comment_chars?: number
+  comment_ids?: number[]
 }
 
 // Registers the read-only `scout` tool for the Expert Scout contour (OpenCode 2
@@ -176,6 +178,19 @@ export default Plugin.define({
               description:
                 "Max comments per window per source for show: author and community windows are capped separately (default 20 each)",
             },
+            min_comment_chars: {
+              type: "integer",
+              minimum: 0,
+              description:
+                "show only: hide community comments shorter than N chars (author replies are never hidden; default 0)",
+            },
+            comment_ids: {
+              type: "array",
+              items: { type: "integer", minimum: 1 },
+              maxItems: 50,
+              description:
+                "show only: exact comment ids to load for the parent post, regardless of comments_limit or min_comment_chars (max 50)",
+            },
           },
           required: ["command"],
           additionalProperties: false,
@@ -208,6 +223,12 @@ export default Plugin.define({
             throw new Error("author and cell apply only to video_hub (use experts='video_hub' or omit experts/group/scope for search)")
           if (args.command === "digest" && (args.video_id || args.author || args.cell) && args.experts !== "video_hub")
             throw new Error("digest with video_id/author/cell requires experts='video_hub'")
+          if (args.command !== "show") {
+            if (args.min_comment_chars !== undefined)
+              throw new Error("min_comment_chars is supported only by show")
+            if (args.comment_ids !== undefined)
+              throw new Error("comment_ids is supported only by show")
+          }
           if (args.command === "search" || args.command === "lesson_search") {
             if (!args.query || !args.query.trim()) {
               throw new Error("search requires a non-empty query")
@@ -256,6 +277,10 @@ export default Plugin.define({
             }
             argv.push(...args.source_keys)
             if (args.comments_limit !== undefined) argv.push("--comments-limit", String(args.comments_limit))
+            if (args.min_comment_chars !== undefined)
+              argv.push("--min-comment-chars", String(args.min_comment_chars))
+            if (args.comment_ids && args.comment_ids.length > 0)
+              argv.push("--comment-ids", args.comment_ids.join(","))
             if (args.expand) argv.push("--expand", String(args.expand))
             if (args.content_offset !== undefined) argv.push("--content-offset", String(args.content_offset))
             if (args.max_chars !== undefined) argv.push("--max-chars", String(args.max_chars))

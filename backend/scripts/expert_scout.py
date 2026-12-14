@@ -28,6 +28,17 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+# The helper usually runs as a script (`backend/scripts` on sys.path), so make
+# the backend package root importable before pulling in the comment-author map.
+_SCRIPT_BACKEND_DIR = Path(__file__).resolve().parent.parent
+if str(_SCRIPT_BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPT_BACKEND_DIR))
+
+from src.expert_comment_authors import (  # noqa: E402  (path bootstrap above)
+    author_ids_for_post,
+    is_author_comment,
+)
+
 try:
     import sqlite_vec
 except ImportError:  # pragma: no cover - vector search degrades gracefully
@@ -42,6 +53,12 @@ MAX_LIMIT = 40
 FTS_CANDIDATES = 90
 DEFAULT_COMMENTS_LIMIT = 20
 MAX_COMMENTS_LIMIT = 100
+MAX_REQUESTED_COMMENT_IDS = 50
+# Comments store the bare channel id; strip the prefix only at the start so the
+# SQL window and `is_author_comment` classify rows identically.
+_COMMENT_AUTHOR_ID_SQL = (
+    "CASE WHEN author_id LIKE 'channel%' THEN SUBSTR(author_id, 8) ELSE author_id END"
+)
 MAX_SNIPPET_CHARS = 500
 VECTOR_TOP_K = 40
 MAX_EXPAND_NEIGHBORS = 5
@@ -1450,9 +1467,41 @@ def _parse_source_key(raw: str) -> tuple[str, int]:
     return expert_id, int(message_id)
 
 
+def _parse_requested_comment_ids(raw: str | None) -> list[int]:
+    """Parse `--comment-ids a,b,c` into a deduplicated list of positive ints."""
+    if raw is None or str(raw).strip() == "":
+        return []
+    tokens = [token.strip() for token in str(raw).split(",")]
+    if any(not token for token in tokens):
+        raise ValueError(
+            "--comment-ids must be a comma-separated list of positive integers"
+        )
+    requested: list[int] = []
+    for token in tokens:
+        if not token.isdigit() or int(token) <= 0:
+            raise ValueError(
+                f"invalid --comment-ids value: {token!r} (positive integer required)"
+            )
+        comment_id = int(token)
+        if comment_id not in requested:
+            requested.append(comment_id)
+    if len(requested) > MAX_REQUESTED_COMMENT_IDS:
+        raise ValueError(
+            f"--comment-ids accepts at most {MAX_REQUESTED_COMMENT_IDS} ids per call "
+            f"(got {len(requested)})"
+        )
+    return requested
+
+
 def _collect_show_payload(
-    conn: sqlite3.Connection, raw_keys: list[str], comments_limit: int, expand: int = 0
+    conn: sqlite3.Connection,
+    raw_keys: list[str],
+    comments_limit: int,
+    expand: int = 0,
+    min_comment_chars: int = 0,
+    comment_ids: list[int] | tuple[int, ...] = (),
 ) -> list[dict[str, Any]]:
+    requested_comment_ids = list(dict.fromkeys(comment_ids or ()))
     payload: list[dict[str, Any]] = []
     for raw_key in raw_keys:
         try:
@@ -1463,7 +1512,7 @@ def _collect_show_payload(
         row = conn.execute(
             """
             SELECT post_id, expert_id, telegram_message_id, channel_username,
-                   created_at, author_name, author_id, message_text,
+                   channel_id, created_at, author_name, author_id, message_text,
                    reply_count, view_count, media_metadata
             FROM posts WHERE expert_id = ? AND telegram_message_id = ?
             """,
@@ -1477,6 +1526,7 @@ def _collect_show_payload(
             _expert_id,
             _message_id,
             channel_username,
+            channel_id,
             created_at,
             author_name,
             author_id,
@@ -1485,44 +1535,96 @@ def _collect_show_payload(
             view_count,
             media_metadata,
         ) = row
-        # Posts store "channelXXX", comments store "XXX" (same normalization
-        # as CommentGroupMapService._load_main_source_author_comments).
-        post_author_id = author_id.replace("channel", "") if author_id else None
+        # Posts store "channelXXX", comments store "XXX"; verified personal
+        # accounts are an explicit, evidence-backed addition for five experts.
+        author_ids = author_ids_for_post(expert_id, author_id, channel_id)
+        comment_columns = "comment_id, comment_text, author_name, author_id, created_at"
         # Author replies are fetched outside the chronological window so they
-        # are not crowded out on high-traffic posts.
+        # are not crowded out on high-traffic posts. Short author replies are
+        # never hidden by the minimum-length filter.
         author_comments: list[tuple[Any, ...]] = []
-        if post_author_id:
+        if author_ids and comments_limit > 0:
+            placeholders = ",".join("?" for _ in author_ids)
             author_comments = conn.execute(
-                """
-                SELECT comment_text, author_name, author_id, created_at
-                FROM comments WHERE post_id = ? AND author_id = ?
-                ORDER BY created_at
+                f"""
+                SELECT {comment_columns}
+                FROM comments
+                WHERE post_id = ? AND {_COMMENT_AUTHOR_ID_SQL} IN ({placeholders})
+                ORDER BY created_at, comment_id
                 LIMIT ?
                 """,
-                (post_id, post_author_id, comments_limit),
+                (post_id, *author_ids, comments_limit),
             ).fetchall()
-        community_comments = conn.execute(
-            """
-            SELECT comment_text, author_name, author_id, created_at
-            FROM comments
-            WHERE post_id = ?
-              AND (? IS NULL OR author_id IS NULL OR author_id <> ?)
-            ORDER BY created_at
-            LIMIT ?
-            """,
-            (post_id, post_author_id, post_author_id, comments_limit),
-        ).fetchall()
-        comments = [
-            {
-                "text": text,
-                "author": name,
-                "created_at": created,
-                "is_author": bool(post_author_id) and comment_author_id == post_author_id,
-            }
-            for text, name, comment_author_id, created in sorted(
-                [*author_comments, *community_comments], key=lambda item: item[3]
+        if author_ids:
+            placeholders = ",".join("?" for _ in author_ids)
+            community_where = (
+                "AND (author_id IS NULL OR "
+                f"{_COMMENT_AUTHOR_ID_SQL} NOT IN ({placeholders}))"
             )
-        ]
+        else:
+            community_where = ""
+            placeholders = ""
+        community_total = conn.execute(
+            f"SELECT COUNT(*) FROM comments WHERE post_id = ? {community_where}",
+            (post_id, *author_ids),
+        ).fetchone()[0]
+        community_comments: list[tuple[Any, ...]] = []
+        if comments_limit > 0:
+            community_comments = conn.execute(
+                f"""
+                SELECT {comment_columns}
+                FROM comments
+                WHERE post_id = ? {community_where}
+                  AND LENGTH(COALESCE(comment_text, '')) >= ?
+                ORDER BY created_at, comment_id
+                LIMIT ?
+                """,
+                (post_id, *author_ids, min_comment_chars, comments_limit),
+            ).fetchall()
+        # Explicitly requested ids are always loaded for THIS parent post only,
+        # regardless of the standard window or the community length filter.
+        requested_comments: list[tuple[Any, ...]] = []
+        if requested_comment_ids:
+            placeholders = ",".join("?" for _ in requested_comment_ids)
+            requested_comments = conn.execute(
+                f"""
+                SELECT {comment_columns}
+                FROM comments
+                WHERE post_id = ? AND comment_id IN ({placeholders})
+                ORDER BY created_at, comment_id
+                """,
+                (post_id, *requested_comment_ids),
+            ).fetchall()
+        comments_by_id: dict[int, dict[str, Any]] = {}
+        for comment_id, text, name, comment_author_id, created in [
+            *author_comments,
+            *community_comments,
+            *requested_comments,
+        ]:
+            if comment_id in comments_by_id:
+                continue
+            is_author = is_author_comment(
+                expert_id, comment_author_id, author_id, channel_id
+            )
+            comments_by_id[comment_id] = {
+                "comment_id": comment_id,
+                "text": text or "",
+                "author": name,
+                "created_at": created or "",
+                "is_author": is_author,
+                "evidence_role": "author" if is_author else "community",
+            }
+        comments = sorted(
+            comments_by_id.values(),
+            key=lambda comment: (comment["created_at"], comment["comment_id"]),
+        )
+        community_returned = sum(
+            1 for comment in comments if comment["evidence_role"] == "community"
+        )
+        found_requested_ids = {row[0] for row in requested_comments}
+        missing_comment_ids = sorted(
+            set(requested_comment_ids) - found_requested_ids
+        )
         linked = conn.execute(
             """
             SELECT p.expert_id, p.telegram_message_id, p.created_at,
@@ -1577,31 +1679,40 @@ def _collect_show_payload(
         if expert_id == "video_hub" and "\nCONTENT:\n" in source_text:
             header, _, source_text = source_text.partition("\nCONTENT:\n")
             segment_title = header.partition("\n")[0].removeprefix("TITLE: ")
-        payload.append(
-            {
-                "source_key": f"{expert_id}:{message_id}",
-                "channel_username": channel_username,
-                "created_at": created_at,
-                "author_name": author_name,
-                "reply_count": reply_count,
-                "view_count": view_count,
-                "content": source_text,
-                "segment_title": segment_title,
-                "content_kind": "transcript_and_screen_notes" if expert_id == "video_hub" else "expert_post",
-                "editorial_note": "TITLE and SUMMARY are editorial aids, not quotations from the expert." if expert_id == "video_hub" else None,
-                **_video_fields(media_metadata),
-                "comments": comments,
-                "neighbors": neighbors,
-                "linked_context": [
-                    {
-                        "source_key": f"{expert}:{mid}",
-                        "created_at": created,
-                        "excerpt": excerpt,
-                    }
-                    for expert, mid, created, excerpt in linked
-                ],
-            }
-        )
+        item = {
+            "source_key": f"{expert_id}:{message_id}",
+            "channel_username": channel_username,
+            "created_at": created_at,
+            "author_name": author_name,
+            "reply_count": reply_count,
+            "view_count": view_count,
+            "content": source_text,
+            "segment_title": segment_title,
+            "content_kind": "transcript_and_screen_notes" if expert_id == "video_hub" else "expert_post",
+            "editorial_note": "TITLE and SUMMARY are editorial aids, not quotations from the expert." if expert_id == "video_hub" else None,
+            **_video_fields(media_metadata),
+            "comments": comments,
+            "community_total": community_total,
+            "community_returned": community_returned,
+            "community_omitted": max(0, community_total - community_returned),
+            "neighbors": neighbors,
+            "linked_context": [
+                {
+                    "source_key": f"{expert}:{mid}",
+                    "created_at": created,
+                    "excerpt": excerpt,
+                }
+                for expert, mid, created, excerpt in linked
+            ],
+        }
+        if missing_comment_ids:
+            item["missing_comment_ids"] = missing_comment_ids
+            item["warnings"] = [
+                "missing_comment_ids: "
+                + ", ".join(str(comment_id) for comment_id in missing_comment_ids)
+            ]
+            item["status"] = "partial"
+        payload.append(item)
     return payload
 
 
@@ -1709,6 +1820,17 @@ def cmd_digest(args: argparse.Namespace) -> int:
 
 
 def cmd_show(args: argparse.Namespace) -> int:
+    try:
+        requested_comment_ids = _parse_requested_comment_ids(
+            getattr(args, "comment_ids", None)
+        )
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    min_comment_chars = getattr(args, "min_comment_chars", 0)
+    if min_comment_chars < 0:
+        print("error: --min-comment-chars must be >= 0", file=sys.stderr)
+        return 2
     comments_limit = max(0, min(args.comments_limit, MAX_COMMENTS_LIMIT))
     if len(args.source_keys) > MAX_SHOW_KEYS:
         print(f"error: show accepts at most {MAX_SHOW_KEYS} keys; split into batches", file=sys.stderr)
@@ -1725,7 +1847,12 @@ def cmd_show(args: argparse.Namespace) -> int:
         db_path = _resolve_db_path(backend_dir, args.db)
         with _connect(db_path) as conn:
             results.extend(_collect_show_payload(
-                conn, expert_keys, comments_limit, expand=getattr(args, "expand", 0)
+                conn,
+                expert_keys,
+                comments_limit,
+                expand=getattr(args, "expand", 0),
+                min_comment_chars=min_comment_chars,
+                comment_ids=requested_comment_ids,
             ))
     by_key = {item["source_key"]: item for item in results}
     payload = [by_key[key] for key in args.source_keys]
@@ -1762,10 +1889,17 @@ def cmd_show(args: argparse.Namespace) -> int:
             community_comments = [c for c in item.get("comments", []) if not c["is_author"]]
             print(f"--- author comments ({len(author_comments)}) ---")
             for comment in author_comments:
-                print(f"  [{comment['created_at']}] {comment['text']}")
+                print(
+                    f"  [{comment['created_at']}] [#c{comment['comment_id']}] "
+                    f"[AUTHOR] {comment['author'] or item.get('author_name') or 'author'}: "
+                    f"{comment['text']}"
+                )
             print(f"--- community comments ({len(community_comments)}) ---")
             for comment in community_comments:
-                print(f"  [{comment['created_at']}] {comment['author']}: {comment['text']}")
+                print(
+                    f"  [{comment['created_at']}] [#c{comment['comment_id']}] "
+                    f"[COMMUNITY] {comment['author']}: {comment['text']}"
+                )
             if item.get("linked_context"):
                 print(f"--- linked context ({len(item['linked_context'])}) ---")
                 for link in item["linked_context"]:
@@ -1875,6 +2009,8 @@ def build_parser() -> argparse.ArgumentParser:
     show = subparsers.add_parser("show", help="Show full source(s) with comments and linked context")
     show.add_argument("source_keys", nargs="+", help="source_key values like refat:238")
     show.add_argument("--comments-limit", type=int, default=DEFAULT_COMMENTS_LIMIT, help=f"Max comments per window (author / community) per source (default {DEFAULT_COMMENTS_LIMIT})")
+    show.add_argument("--min-comment-chars", type=int, default=0, help="Hide community comments shorter than N chars; author replies are never hidden (default 0)")
+    show.add_argument("--comment-ids", default=None, help="Comma-separated comment ids to load for this post regardless of window/filter (max 50)")
     show.add_argument("--expand", type=int, default=0, help=f"Also fetch up to N adjacent posts per source (same expert, +/- in time; max {MAX_EXPAND_NEIGHBORS})")
     show.add_argument("--json", action="store_true", help="Machine-readable JSON output")
     show.add_argument("--content-offset", type=int, default=0)
