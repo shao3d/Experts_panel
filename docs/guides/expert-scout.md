@@ -129,39 +129,32 @@ scripts/install_expert_scout_skill.sh --with-shim  # + Mac-мостик
   (`purpose=navigation_only_not_evidence`). Её ячейки и названия доменов
   никогда не цитируются как источники.
 
-### Новые команды хелпера
+### Ключевые механизмы Знахаря (синтаксис — в «Хелпер: команды» ниже)
 
-```bash
-backend/.venv/bin/python backend/scripts/expert_scout.py matrix_map --scope ai [--domain <id>] [--json]
-backend/.venv/bin/python backend/scripts/expert_scout.py comment_search "<query>" [--scope default|ai | --group <name> | --experts a,b] \
-    [--min-chars N] [--author-only] [--recent-days N] [--limit N] [--cursor N] [--json]
-backend/.venv/bin/python backend/scripts/expert_scout.py show <expert:message_id> [...] \
-    [--min-comment-chars N] [--comment-ids a,b] [--comments-limit N] [--json]
-```
-
-- `matrix_map --scope ai [--domain <id>] [--json]` — компактная навигация по
-  ИИ-доменам/ячейкам, **≤ 6 КБ UTF-8**; при переполнении честно отдаёт
-  `partial` + `navigation_payload_too_large`, при отсутствии матрицы —
-  `matrix_unavailable`. Команда **НЕ входит** в `catalog_only`
-  (`verify_citations.py`), поэтому ответ, построенный только на карте, не
-  проходит как каталог, и карта никогда не является доказательством.
-- `comment_search "<query>" [--scope default|ai | --group | --experts] [--min-chars N] [--author-only] [--recent-days N] [--limit N] [--cursor N] [--json]`
-  — BM25 по отдельному FTS5-зеркалу `comments_fts` (сниппеты комментариев с
-  `comment_key=expert:msg#c<comment_id>`). Без таблицы команда fail-closed
-  возвращает `status="error"` / `error: comments_fts_unavailable` и код 2;
-  `LIKE`-фоллбэка нет. Сниппет только выбирает, что читать: перед цитированием
-  всё равно нужен `show <parent_key> --comment-ids <id>`.
-- `show --min-comment-chars N` скрывает только короткие комментарии
-  **сообщества**; авторские ответы сохраняются всегда. `--comment-ids a,b`
-  (до 50 ID) точно раскрывает комментарии **строго родительского поста**:
-  чужие/отсутствующие ID попадают в `missing_comment_ids`, а ответ получает
-  `status="partial"`. Личные ID авторов верифицированы по первоисточникам в
-  `backend/src/expert_comment_authors.py`; аудит — `backend/scripts/audit_comment_authors.py`.
-- Верификация ссылок на комментарии — в `backend/scripts/verify_citations.py`:
-  ключ `expert:msg#c<comment_id>` подтверждается только реально прочитанным
-  комментарием родительского поста; отчёт содержит `comment_keys_total`,
-  `comments_unread` и `comment_quotes_unverified`, а непрочитанный/непривязанный
-  комментарий делает ответ `partial`.
+- `matrix_map --scope ai [--domain <id>]` — компактная навигация по
+  ИИ-доменам/ячейкам (**≤ 6 КБ UTF-8**; при отсутствии файла — `partial` +
+  `matrix_unavailable`). **НЕ входит** в `catalog_only` (`verify_citations.py`),
+  поэтому никогда не может быть единственным основанием ответа.
+- `comment_search` — BM25 по FTS5-зеркалу `comments_fts` (сниппеты с
+  `comment_key=expert:msg#c<comment_id>`). Без таблицы — fail-closed
+  `comments_fts_unavailable` (exit 2, без `LIKE`-фоллбэка). Перед цитированием
+  обязателен `show <parent_key> --comment-ids <id>`.
+- `show --min-comment-chars N` скрывает только короткие `community`-комментарии
+  (авторские ответы сохраняются всегда); `--comment-ids a,b` (до 50 ID)
+  раскрывает комментарии **строго родительского поста** (чужие/отсутствующие →
+  `missing_comment_ids`, `status="partial"`). Верифицированные личные ID 5
+  авторов живут в `backend/src/expert_comment_authors.py`; аудит —
+  `backend/scripts/audit_comment_authors.py`.
+- Верификация `#c<comment_id>` (`verify_citations.py`): комментарий должен быть
+  реально прочитан через `show`; отчёт включает `comment_keys_total`,
+  `comments_unread`, `comment_quotes_unverified`.
+- **Потолок JSON-ответа 28 КБ UTF-8 (`MAX_TOOL_JSON_BYTES = 28000`):** в
+  `show --json` и `comment_search --json` вывод сериализуется компактно и
+  удерживается ниже порога обрезки OpenCode 2 (~35 КБ): в `show` сначала
+  честно урезаются лишние не-запрошенные `community`-комментарии (с обновлением
+  `community_returned`/`community_omitted`), при необходимости — хвост самого
+  длинного `content` с честным `next_content_offset`; в `comment_search`
+  сдвигается `next_cursor`.
 
 ### Миграция `comments_fts`
 
@@ -178,19 +171,19 @@ idempotent-триггеры синхронизации. Операторский
 ## Как это устроено
 
 ```
-Mac: ~/.local/bin/expert-scout "вопрос"
-  -> SSH (aspire: root@77.67.1.92)
-  -> aspire: /srv/bh/Experts_panel/scripts/expert_scout.sh
-  -> OpenCode 2 headless (2.0.29): модель из EXPERT_SCOUT_MODEL
-     (по умолчанию GLM-5.3 Flash; на aspire — deepseek-v4.1-flash#high)
-  -> scripts/expert_scout_mcp.ts (тот же инструмент, только для профиля sol)
-  -> plugin tool `scout` (argv-массив, без shell)
-  -> backend/scripts/expert_scout.py   (read-only: experts / videos / lessons / search / lesson_search / digest / show)
-  -> backend/data/experts.db           (mode=ro, query_only=ON)
+Mac: ~/.local/bin/expert-scout | ~/.local/bin/znakhar "вопрос"
+  -> SSH (aspire)
+  -> aspire: /usr/local/bin/expert-scout | /usr/local/bin/znakhar -> scripts/expert_scout.sh
+  -> OpenCode 2 headless: модель из EXPERT_SCOUT_MODEL
+     (по умолчанию GLM-5.3 Flash; на aspire — commandcode/deepseek/deepseek-v4.1-flash#high)
+  -> scripts/expert_scout_mcp.ts (тот же инструмент, только для профиля sol / expert-scout)
+  -> plugin tool `scout` (.opencode/plugins/expert-scout-tools.ts + .opencode/lib/expert-scout-args.mjs, без shell)
+  -> backend/scripts/expert_scout.py   (read-only: experts / matrix_map / videos / lessons / search / comment_search / lesson_search / digest / show)
+  -> backend/data/experts.db           (mode=ro, query_only=ON; posts_fts + post_embeddings + comments_fts)
   -> data/personal_lessons/            (private Git working copy, read-only to Scout)
   -> scripts/expert_scout_filter.py    (сборка финального ответа)
-  -> backend/scripts/verify_citations.py (целостность: ключи/цитаты/повторы;
-                                          при исправимом partial — 1 шаг авто-починки через --session)
+  -> backend/scripts/verify_citations.py (целостность: ключи/комментарии #c<id>/цитаты/повторы;
+                                          при исправимом partial — 1 шаг авто-починки через --session тем же --agent)
 ```
 
 - По умолчанию wrapper запускает **GLM-5.3 Flash (Command Code)** через headless OpenCode: агент `.opencode/agents/expert-scout.md`, модель `commandcode/z-ai/glm-5.3-flash` (ID переопределяется `EXPERT_SCOUT_MODEL`). Профиль `sol` — явная опция сравнения: Codex GPT-6.1-Sol, reasoning low, Fast через `scripts/expert_scout_codex.py`. Общая конфигурация Sol-профиля — `backend/src/utils/scout_codex.py`: `service_tier="fast"`, `features.fast_mode=true`, строгая проверка конфигурации. Настройки действуют только на этот запуск; глобальный конфиг Codex не меняется. Fast запрашивается явно; фактически обслуженный tier не выводится CLI в используемый поток, поэтому это не независимое подтверждение SLA или скорости сервера. Официальное описание: [Codex Fast mode](https://learn.chatgpt.com/docs/agent-configuration/speed).
@@ -268,7 +261,7 @@ backend/.venv/bin/python backend/scripts/expert_scout.py experts
 backend/.venv/bin/python backend/scripts/expert_scout.py matrix_map --scope ai [--domain <id>] [--json]
 backend/.venv/bin/python backend/scripts/expert_scout.py videos [--video-id ID] [--author SUBSTR] [--cell SUBSTR] [--cursor N] [--json]
 backend/.venv/bin/python backend/scripts/expert_scout.py lessons [--json]
-backend/.venv/bin/python backend/scripts/expert_scout.py search "<запрос>" [--scope default | --experts a,b | --group visual] [--author SUBSTR] [--cell SUBSTR] [--recent-days N] [--limit N] [--cursor N] [--no-vector] [--freshness tool|craft|any] [--diversity] [--now ISO] [--json]
+backend/.venv/bin/python backend/scripts/expert_scout.py search "<запрос>" [--scope default|ai | --experts a,b | --group visual] [--author SUBSTR] [--cell SUBSTR] [--recent-days N] [--limit N] [--cursor N] [--no-vector] [--freshness tool|craft|any] [--diversity] [--now ISO] [--json]
 backend/.venv/bin/python backend/scripts/expert_scout.py comment_search "<запрос>" [--scope default | --scope ai | --group <name> | --experts a,b] [--min-chars N] [--author-only] [--recent-days N] [--limit N] [--cursor N] [--json]
 backend/.venv/bin/python backend/scripts/expert_scout.py lesson_search "<запрос>" [--limit N] [--cursor N] [--json]
 backend/.venv/bin/python backend/scripts/expert_scout.py digest --experts a,b | --group visual [--video-id ID] [--author SUBSTR] [--cell SUBSTR] [--window N] [--page N | --cursor N] [--recent-days N] [--json]

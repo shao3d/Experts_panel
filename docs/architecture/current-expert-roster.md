@@ -1,7 +1,7 @@
 # Current Expert Roster
 
 **Status:** Active roster reference
-**Last updated:** 2026-12-14; host state: 2026-11-28
+**Last updated:** 2026-12-14; host state: 2026-12-14
 
 > **2026-11-28:** the panel is not deployed. The "Oracle production" paths and
 > the API host below describe the previous deployment. The live corpus on
@@ -99,7 +99,9 @@ the previously empty `creative_multimodal` taxonomy area.
 
 | expert_id | UI label | Runtime role |
 |-----------|----------|--------------|
-| `video_hub` | Video_Hub | Isolated video sidecar, not a Telegram-sync expert |---
+| `video_hub` | Video_Hub | Isolated video sidecar, not a Telegram-sync expert |
+
+---
 
 ## Removed Experts
 
@@ -113,14 +115,17 @@ the previously empty `creative_multimodal` taxonomy area.
 
 ## Verification Commands
 
-Local DB:
+Live corpus on `aspire`:
 
 ```bash
 sqlite3 backend/data/experts.db "SELECT expert_id FROM expert_metadata ORDER BY expert_id;"
 sqlite3 backend/data/experts.db "SELECT COUNT(*) FROM expert_metadata WHERE expert_id='mkarpov' OR channel_username='todo2go';"
+backend/.venv/bin/python backend/scripts/expert_scout.py experts --json
 ```
 
-Production API (Oracle VM, деплой через `.github/workflows/deploy-oracle.yml`):
+### Historical Verification Commands (Oracle VM — offline since 2026-10-28)
+
+Production API (бывшая Oracle VM, деплой через `.github/workflows/deploy-oracle.yml` — неактивно):
 
 ```bash
 curl -sS https://expa.beyondhorizon.dev/api/v1/experts

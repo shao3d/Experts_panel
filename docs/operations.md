@@ -1,7 +1,7 @@
 # Experts Panel operations
 
 Status: Active
-Last updated: 2026-11-29
+Last updated: 2026-12-14
 
 > **Состояние на 2026-11-28.** Панель нигде не развёрнута. `oracle-work`
 > терминирован OCI 28 октября, `82.70.251.73` мёртв, а
@@ -13,24 +13,26 @@ Last updated: 2026-11-29
 > Push в `main` больше не запускает деплой: `.github/workflows/deploy-oracle.yml`
 > переведён в ручной режим (`workflow_dispatch`) до появления нового хоста.
 
-## Текущая схема на aspire (2026-11-29)
+## Текущая схема на aspire (2026-12-14)
 
 Основной рабочий чекаут и единственный корпус: `/srv/bh/Experts_panel` на
-`aspire`. Разработка, обновление визуалов, коммиты и `git push` идут прямо с
-`aspire`; Mac используется как клиент `expert-scout` и резервный `git pull`.
-Отдельной production-панели, контейнера `panel` и второй БД нет.
+`aspire`. Разработка, обновление Telegram-каналов (`visual` и 22 ИИ), коммиты и
+`git push` идут прямо с `aspire`; Mac используется как клиент `expert-scout` и
+`znakhar` и резервный `git pull`. Отдельной production-панели, контейнера
+`panel` и второй БД нет.
 
 | Задача | Статус | Как |
 | --- | --- | --- |
-| Scout по корпусу (`visual` + `video_hub` + `personal-lessons`) | **работает** | с Мака `expert-scout "<вопрос>"` → на `aspire` `/usr/local/bin/expert-scout` |
-| Telegram-синк визуалов (`--scope visual`) | **работает** | `backend/.venv/bin/python backend/sync_channel_multi_expert.py --scope visual` + `embed_posts.py --continuous` (без drift) |
+| Scout по визуалам (`visual` + `video_hub` + `personal-lessons`) | **работает** | с Мака `expert-scout "<вопрос>"` → на `aspire` `/usr/local/bin/expert-scout` |
+| Знахарь по 22 ИИ-каналам (`tech` + `tech_business`, `scope="ai"`) | **работает** | с Мака `znakhar "<вопрос>"` → на `aspire` `/usr/local/bin/znakhar` |
+| Telegram-синк визуалов (`--scope visual`) | **работает** | `sync_channel_multi_expert.py --scope visual` + `embed_posts.py --continuous` (без drift) |
+| Telegram-синк 22 ИИ-каналов (`tech` + `tech_business`) | **работает** | после снимка `bh-db-snapshot.service`: `sync_channel_multi_expert.py --scope tech` + `--scope tech_business` + `embed_posts.py --continuous` (без drift; триггеры `comments_fts` индексируют комментарии автоматически) |
 | VideoHub ingest | **работает** | `bh-ingest check/fetch/stage1`, артефакты в `output/video_ingest/<id>` |
 | Импорт видео в корпус | **работает** | `import_video_json.py` + `embed_posts.py --continuous` |
 | Визуальная матрица (Video Matrix) | **работает** | `bh-ingest matrix`, затем `bh-matrix-merge.py`; рабочий файл не перезаписывается |
 | Онбординг нового визуального TG-эксперта | **работает** | лёгкий гейт через Скаут + `creative_multimodal` → `scripts/add_new_expert.sh` → добавить в `backend/src/expert_groups.py` (`visual`) → `embed_posts.py --continuous` |
-| Обновление 22 tech/business TG-экспертов | **заморожено** | осознанно не обновляем |
-| Drift-анализ комментариев | **заморожено** | не используется в визуальном контуре (достаточно свежих постов + эмбеддингов) |
-| Большая Expert Admission Matrix | **заморожено** | не используется для визуалов (на `aspire` только исторический снимок) |
+| Drift-анализ комментариев | **заморожено** | не используется (Знахарь ищет напрямую по `comments_fts`, `025_comments_fts.sql`) |
+| Пересборка большой Expert Admission Matrix | **заморожено** | исторический снимок `knowledge_matrix.json` используется Знахарем read-only как навигация (`matrix_map`) |
 | Веб-панель, Веб-Скаут, Panex, Reddit Search | **заморожено / не развёрнуты** | код сохранён в репо; деплоя нет |
 
 Снимки БД и матриц: `bh-db-snapshot.timer`, 04:30 CET, в `/srv/bh/backups/daily`;

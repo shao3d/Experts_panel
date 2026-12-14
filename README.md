@@ -4,10 +4,11 @@
 
 **A source-grounded research system for comparing how practitioners think about AI and its application.**
 
-> **Status 2026-11-28: the hosted app is offline.** The Oracle VM that served it
+> **Status 2026-12-14: the hosted app is offline.** The Oracle VM that served it
 > was terminated on 2026-10-28; `expa.beyondhorizon.dev` still points at the
 > dead IP, and the panel is not deployed anywhere. The corpus, the Expert Scout
-> CLI and the VideoHub ingest pipeline run on the `aspire` host:
+> and Znakhar (`znakhar`) CLIs, and the VideoHub ingest pipeline run on the
+> `aspire` host:
 > repository `/srv/bh/Experts_panel`, corpus
 > `/srv/bh/Experts_panel/backend/data/experts.db`, snapshots `/srv/bh/backups`.
 > That checkout is also the working copy where tests and ingests run; the Mac is

@@ -21,8 +21,8 @@ Trigger only on explicit user phrases such as:
 Do not trigger automatically for generic research. Do not confuse with:
 
 - `expert-scout` — visual Telegram experts, VideoHub, and published owner lessons;
-- `reddit-search` — Reddit/community discussions;
-- Panex (`panex ask`) — a ready digest over selected experts.
+- `reddit-search` — Reddit/community discussions (currently offline/frozen);
+- Panex (`panex ask`) — a ready digest over selected experts (currently offline/frozen).
 
 ## Invocation
 
@@ -53,8 +53,10 @@ Or directly from the repository checkout:
 
 `scripts/znakhar.sh` sets `EXPERT_SCOUT_AGENT=znakhar`, keeps run artifacts
 under `EXPERT_SCOUT_RUNS_DIR` (default `output/znakhar_runs`), and delegates to
-the hardened `scripts/expert_scout.sh` wrapper. Engine overrides are the same:
-`EXPERT_SCOUT_ENGINE=glm|bunny|sol`; there is no automatic fallback.
+the hardened `scripts/expert_scout.sh` wrapper. On `aspire`, `/usr/local/bin/znakhar`
+pins `EXPERT_SCOUT_MODEL=commandcode/deepseek/deepseek-v4.1-flash#high`. Engine
+overrides for Znakhar are OpenCode-only (`EXPERT_SCOUT_ENGINE=glm|bunny`; `sol`
+is rejected fail-closed with exit code 2); there is no automatic fallback.
 
 A run takes roughly 15 seconds to a few minutes. If the harness asks for a
 command timeout, allow up to 900 seconds; raise it with `EXPERT_SCOUT_TIMEOUT`
