@@ -1,7 +1,7 @@
 # Expert Scout (agentic read-only поиск по корпусу)
 
 Status: Active (owner-approved read-only contour)
-Last updated: 2026-12-01
+Last updated: 2026-12-14
 
 Expert Scout — «сырой» канал поиска по Telegram-экспертам, VideoHub и личным
 урокам владельца. В отличие
@@ -99,6 +99,82 @@ scripts/install_expert_scout_skill.sh --with-shim  # + Mac-мостик
 `~/.codex/skills/expert-scout/` (Codex) и
 `~/.config/opencode/skills/expert-scout/` (opencode).
 
+## Знахарь (`znakhar`) — контур по 22 ИИ-каналам
+
+Знахарь — отдельный профиль того же read-only хелпера для практического опыта
+**22 ИИ/Tech & Business Telegram-экспертов**. Это не второй retrieval-движок:
+меняются профиль агента, область и стартовые артефакты, а проверка целостности,
+плагин `scout` и границы безопасности остаются общими.
+
+- **Отличие от Скаута:** область по умолчанию — `scope="ai"`: все каналы групп
+  `tech` + `tech_business` (11 + 11 = 22), резолв через
+  `backend/src/expert_groups.py` (`resolve_expert_scope("ai")`). Визуальные
+  каналы, `video_hub` и `personal-lessons` в неё **не входят**; явно заданный
+  узкий эксперт/группа/автор/ролик/уроки сохраняется и не расширяется.
+- **Запуск на Mac:** `znakhar "<вопрос>"` — глобальный мостик
+  `~/.local/bin/znakhar` (SSH на `aspire`). Установка/обновление:
+  `scripts/install_znakhar_skill.sh --with-shim`.
+- **Запуск на `aspire`:** `/usr/local/bin/znakhar "<вопрос>"` или из checkout
+  `scripts/znakhar.sh "<вопрос>"`. Обёртка выставляет
+  `EXPERT_SCOUT_AGENT=znakhar` и `EXPERT_SCOUT_RUNS_DIR=output/znakhar_runs`
+  (переопределяется переменной) и вызывает `scripts/expert_scout.sh`; при
+  авто-починке цитат сохраняется тот же профиль (`--agent znakhar`), поэтому
+  досыл не переключается на Скаута. Артефакты прогона — та же структура
+  (`question.txt`, `events.jsonl`, `answer.md`, `integrity.json`).
+- **Профиль агента:** `.opencode/agents/znakhar.md`. Allowlist плагина —
+  `.opencode/lib/expert-scout-args.mjs`: разрешены только `expert-scout` и
+  `znakhar`, wildcard (`*`) и любой другой агент отклоняются fail-closed;
+  контракт проверяется `node --test .opencode/lib/expert-scout-args.test.mjs`.
+- **Карта вместо доказательства:** `matrix_map --scope ai` — только навигация
+  (`purpose=navigation_only_not_evidence`). Её ячейки и названия доменов
+  никогда не цитируются как источники.
+
+### Новые команды хелпера
+
+```bash
+backend/.venv/bin/python backend/scripts/expert_scout.py matrix_map --scope ai [--domain <id>] [--json]
+backend/.venv/bin/python backend/scripts/expert_scout.py comment_search "<query>" [--scope default|ai | --group <name> | --experts a,b] \
+    [--min-chars N] [--author-only] [--recent-days N] [--limit N] [--cursor N] [--json]
+backend/.venv/bin/python backend/scripts/expert_scout.py show <expert:message_id> [...] \
+    [--min-comment-chars N] [--comment-ids a,b] [--comments-limit N] [--json]
+```
+
+- `matrix_map --scope ai [--domain <id>] [--json]` — компактная навигация по
+  ИИ-доменам/ячейкам, **≤ 6 КБ UTF-8**; при переполнении честно отдаёт
+  `partial` + `navigation_payload_too_large`, при отсутствии матрицы —
+  `matrix_unavailable`. Команда **НЕ входит** в `catalog_only`
+  (`verify_citations.py`), поэтому ответ, построенный только на карте, не
+  проходит как каталог, и карта никогда не является доказательством.
+- `comment_search "<query>" [--scope default|ai | --group | --experts] [--min-chars N] [--author-only] [--recent-days N] [--limit N] [--cursor N] [--json]`
+  — BM25 по отдельному FTS5-зеркалу `comments_fts` (сниппеты комментариев с
+  `comment_key=expert:msg#c<comment_id>`). Без таблицы команда fail-closed
+  возвращает `status="error"` / `error: comments_fts_unavailable` и код 2;
+  `LIKE`-фоллбэка нет. Сниппет только выбирает, что читать: перед цитированием
+  всё равно нужен `show <parent_key> --comment-ids <id>`.
+- `show --min-comment-chars N` скрывает только короткие комментарии
+  **сообщества**; авторские ответы сохраняются всегда. `--comment-ids a,b`
+  (до 50 ID) точно раскрывает комментарии **строго родительского поста**:
+  чужие/отсутствующие ID попадают в `missing_comment_ids`, а ответ получает
+  `status="partial"`. Личные ID авторов верифицированы по первоисточникам в
+  `backend/src/expert_comment_authors.py`; аудит — `backend/scripts/audit_comment_authors.py`.
+- Верификация ссылок на комментарии — в `backend/scripts/verify_citations.py`:
+  ключ `expert:msg#c<comment_id>` подтверждается только реально прочитанным
+  комментарием родительского поста; отчёт содержит `comment_keys_total`,
+  `comments_unread` и `comment_quotes_unverified`, а непрочитанный/непривязанный
+  комментарий делает ответ `partial`.
+
+### Миграция `comments_fts`
+
+Схема — `backend/migrations/025_comments_fts.sql`: FTS5 `unicode61`, колонки
+`post_id` / `expert_id` / `created_at` объявлены `UNINDEXED` (служебные фильтры,
+а не текст), `content` зеркалит только `comments.comment_text`; backfill и
+idempotent-триггеры синхронизации. Операторский скрипт —
+`backend/scripts/maintenance/migrate_comments_fts.py`: `--db` обязателен
+(неявного live-пути нет), `--dry-run` — режим по умолчанию (read-only), для
+мутации live-корпуса обязательны `--apply --live` (защита по resolved path и
+`st_dev/st_ino`), доступны `--rebuild` и `--rollback`, каждая мутация идёт в
+`BEGIN IMMEDIATE` с откатом при ошибке.
+
 ## Как это устроено
 
 ```
@@ -189,19 +265,23 @@ cd .opencode && npm ci
 
 ```bash
 backend/.venv/bin/python backend/scripts/expert_scout.py experts
+backend/.venv/bin/python backend/scripts/expert_scout.py matrix_map --scope ai [--domain <id>] [--json]
 backend/.venv/bin/python backend/scripts/expert_scout.py videos [--video-id ID] [--author SUBSTR] [--cell SUBSTR] [--cursor N] [--json]
 backend/.venv/bin/python backend/scripts/expert_scout.py lessons [--json]
 backend/.venv/bin/python backend/scripts/expert_scout.py search "<запрос>" [--scope default | --experts a,b | --group visual] [--author SUBSTR] [--cell SUBSTR] [--recent-days N] [--limit N] [--cursor N] [--no-vector] [--freshness tool|craft|any] [--diversity] [--now ISO] [--json]
+backend/.venv/bin/python backend/scripts/expert_scout.py comment_search "<запрос>" [--scope default | --scope ai | --group <name> | --experts a,b] [--min-chars N] [--author-only] [--recent-days N] [--limit N] [--cursor N] [--json]
 backend/.venv/bin/python backend/scripts/expert_scout.py lesson_search "<запрос>" [--limit N] [--cursor N] [--json]
 backend/.venv/bin/python backend/scripts/expert_scout.py digest --experts a,b | --group visual [--video-id ID] [--author SUBSTR] [--cell SUBSTR] [--window N] [--page N | --cursor N] [--recent-days N] [--json]
-backend/.venv/bin/python backend/scripts/expert_scout.py show <expert:message_id> [...] [--comments-limit N] [--expand N] [--content-offset N] [--max-chars N] [--json]
+backend/.venv/bin/python backend/scripts/expert_scout.py show <expert:message_id> [...] [--comments-limit N] [--comment-ids a,b] [--min-comment-chars N] [--expand N] [--content-offset N] [--max-chars N] [--json]
 ```
 
 `--group` (`tech`, `tech_business`, `visual`) резолвится через
-`backend/src/expert_groups.py` — ту же карту, что использует Панэкс.
+`backend/src/expert_groups.py` — ту же карту, что использует Панэкс; `--scope ai`
+в `comment_search` — та же `resolve_expert_scope("ai")` (22 ИИ-канала Знахаря).
 `--scope default` объединяет поиск по `visual`, `video_hub` и личным урокам (с полным компактным оглавлением `lessons.toc`) в одном вызове с единственным запросом эмбеддинга.
 Фильтры VideoHub `--author` (подстрока автора без учёта регистра) и `--cell` (подстрока `matrix_cells`, например `emotion_and_voice_consistency`) работают в `videos`, `digest` и `search` (для `search` без `--group`/`--experts` автоматически выбирают `video_hub`).
 В FTS5 сохранены числовые соотношения (`21:9` ↔ `21x9`, `16:9` и т.д.) и кураторский словарь слитных/раздельных терминов (`voicesheet` ↔ `"voice sheet"`, `lipsync` ↔ `"lip sync"`, `character sheet` ↔ `charactersheet` и др.) без RU-стемминга со звёздочкой.
+В `FTS_COMPOUND_SYNONYMS` точечно добавлены 8 проверенных ИИ-пар, которые `unicode61` токенизирует по-разному: `claudecode` ↔ `"claude code"`, `subagent` ↔ `"sub agent"`, `subagents` ↔ `"sub agents"`, `worktree` ↔ `"work tree"`, `worktrees` ↔ `"work trees"`, `langgraph` ↔ `"lang graph"`, `opencode` ↔ `"open code"`, `promptcaching` ↔ `"prompt caching"`. Широкие одиночные слова (`agent`, `model`, `code`) не расширяются.
 `--comments-limit` — лимит на каждое окно (автор / сообщество) отдельно.
 `search` возвращает страницы до 40 карточек (по умолчанию 20). FTS-кандидаты и векторные кандидаты объединяются: слабое векторное совпадение не удаляет результат текстового поиска. Первый экран сохраняет измеренный порядок; `candidate_pool_size` и `next_cursor` позволяют прочитать оставшийся конечный пул. KNN не доказывает исчерпывающий просмотр всего корпуса. `--no-vector` оставляет текстовую ветку. Новых порогов отсева по векторному расстоянию нет. Основной retrieval Панели этим контуром не меняется.
 

@@ -178,6 +178,14 @@ FTS_COMPOUND_SYNONYMS: tuple[tuple[str, str], ...] = (
     ("text2video", "text to video"),
     ("img2vid", "image to video"),
     ("img2img", "image to image"),
+    ("claudecode", "claude code"),
+    ("subagent", "sub agent"),
+    ("subagents", "sub agents"),
+    ("worktree", "work tree"),
+    ("worktrees", "work trees"),
+    ("langgraph", "lang graph"),
+    ("opencode", "open code"),
+    ("promptcaching", "prompt caching"),
 )
 
 

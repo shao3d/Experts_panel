@@ -1,7 +1,7 @@
 # Карта Документации
 
 Status: Active
-Last updated: 2026-12-01
+Last updated: 2026-12-14
 
 Это навигационный слой проекта Experts Panel. Он должен отвечать на вопрос
 "куда смотреть?", а не пересказывать содержимое всех документов.
@@ -64,7 +64,8 @@ Last updated: 2026-12-01
 | Reddit V2: контекст, цитаты и финальные исправления надёжности, 2026-10-02 | `docs/quality/2026-10-02-reddit-v2-evidence-fixes.md` | 20 вопросов + 6 повторов: финальный контракт синтеза принят; Gemini сохранён, широкий эксперимент с судьёй отклонён; runtime SSOT — `docs/architecture/reddit-service.md` |
 | Agent-facing Reddit API + CLI + Codex skill | `docs/architecture/reddit-service.md` (разделы "Agent-facing API", "CLI-граница") | `.codex/skills/reddit-search/`, `scripts/install_reddit_search_skill.sh`, handoff-история: `docs/archive/2026-08-29-reddit-search-agent-api-handoff.md` |
 | Generic Reddit Search client | `docs/guides/reddit-search-generic-client.md` | `clients/reddit-search-generic/`, `scripts/build_reddit_search_generic_client.sh` |
-| Agentic read-only поиск по корпусу (Expert Scout) | `docs/guides/expert-scout.md` | `backend/scripts/expert_scout.py` (experts/videos/lessons/search/lesson_search/digest/show; `--scope default`, VideoHub `--author`/`--cell`), `backend/src/expert_groups.py`, `.opencode/agents/expert-scout.md`, `.opencode/plugins/expert-scout-tools.ts`, `.codex/skills/expert-scout/`, `scripts/expert_scout.sh` (с 1-шаговой авто-починкой после `verify_citations.py`), `scripts/install_expert_scout_skill.sh` |
+| Знахарь (`znakhar`): ИИ-поиск по 22 каналам `tech + tech_business`, `matrix_map`, `comment_search`, `comments_fts` | `docs/guides/expert-scout.md` (раздел «Знахарь (`znakhar`) — контур по 22 ИИ-каналам») | `.opencode/agents/znakhar.md`, `scripts/znakhar.sh`, `.codex/skills/znakhar/`, `scripts/install_znakhar_skill.sh`, `backend/scripts/maintenance/migrate_comments_fts.py`, `backend/src/expert_comment_authors.py` |
+| Agentic read-only поиск по корпусу (Expert Scout) | `docs/guides/expert-scout.md` | `backend/scripts/expert_scout.py` (experts/matrix_map/videos/lessons/search/comment_search/lesson_search/digest/show; `--scope default\|ai`, VideoHub `--author`/`--cell`; `show --min-comment-chars`/`--comment-ids`), `backend/src/expert_groups.py`, `.opencode/agents/expert-scout.md`, `.opencode/plugins/expert-scout-tools.ts`, `.opencode/lib/expert-scout-args.mjs` (allowlist `expert-scout`/`znakhar`), `.codex/skills/expert-scout/`, `scripts/expert_scout.sh` (с 1-шаговой авто-починкой после `verify_citations.py`), `scripts/install_expert_scout_skill.sh` |
 | Личные уроки владельца для Скаута: публикация, поиск, восстановление | `docs/guides/expert-scout.md` (раздел «Личные уроки владельца») | `scripts/import_owner_lessons.py`, `backend/scripts/owner_lessons.py`; приватная рабочая копия `data/personal_lessons/` |
 | Веб-Скаут: GitHub Pages, вход, API, прогресс и публикация | `docs/guides/scout-web.md` | `scout-web/`, `scripts/scout_web_api.py`, `scripts/scout-web.service` |
 | Замеры качества Скаута (стенды и верификатор) | `docs/guides/expert-scout.md` (разделы «Измерение качества», «Когда запускать», «Отклонённые и opt-in эксперименты», «Что уже улучшено») | `backend/scripts/search_probe.py`, `backend/scripts/agent_probe.py`, `backend/scripts/verify_citations.py`, фикстуры и baseline: `backend/tests/search_probe_fixtures.py`, `backend/tests/search_probe_baseline.json` |

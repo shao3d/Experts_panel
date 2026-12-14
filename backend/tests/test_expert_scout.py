@@ -914,6 +914,52 @@ def test_expand_fts_query_matches_aspect_ratios_and_compound_variants(scout):
     assert ids_v_s == {3, 4}
 
 
+def test_expand_fts_query_covers_ai_compound_synonyms(scout):
+    from src.services.fts5_retrieval_service import sanitize_fts5_query
+
+    ai_pairs = [
+        ("claudecode", "claude code"),
+        ("subagent", "sub agent"),
+        ("subagents", "sub agents"),
+        ("worktree", "work tree"),
+        ("worktrees", "work trees"),
+        ("langgraph", "lang graph"),
+        ("opencode", "open code"),
+        ("promptcaching", "prompt caching"),
+    ]
+    for compound, spaced in ai_pairs:
+        # Each pair gets its own corpus: sibling pairs share tokens ("code",
+        # "agent"), and sanitizing a quoted phrase leaves bare tokens that
+        # would otherwise match a neighbouring pair's document.
+        conn = sqlite3.connect(":memory:")
+        conn.execute(
+            "CREATE VIRTUAL TABLE posts_fts USING fts5(content, expert_id UNINDEXED, created_at UNINDEXED)"
+        )
+        conn.executemany(
+            "INSERT INTO posts_fts(rowid, content, expert_id, created_at) "
+            "VALUES (?, ?, 'refat', '2026-10-01')",
+            [
+                (1, f"draft about {compound} usage"),
+                (2, f"notes on {spaced} workflow"),
+            ],
+        )
+        assert f'"{spaced}"' in scout._expand_fts_query(compound)
+        assert compound in scout._expand_fts_query(spaced)
+        for query in (compound, spaced):
+            match_query = sanitize_fts5_query(scout._expand_fts_query(query))
+            ids = {
+                row[0]
+                for row in conn.execute(
+                    "SELECT rowid FROM posts_fts WHERE posts_fts MATCH ?", (match_query,)
+                )
+            }
+            assert ids == {1, 2}, query
+        conn.close()
+
+    for single_word in ("agent", "code", "model"):
+        assert scout._expand_fts_query(single_word) == single_word
+
+
 def test_videohub_author_and_cell_filters_on_videos_digest_and_search(scout, show_conn, monkeypatch, capsys):
     show_conn.execute("CREATE TABLE expert_metadata (expert_id TEXT)")
     show_conn.execute("INSERT INTO expert_metadata VALUES ('video_hub')")

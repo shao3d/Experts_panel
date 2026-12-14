@@ -1,7 +1,7 @@
 # Current Expert Roster
 
 **Status:** Active roster reference
-**Last updated:** 2026-09-15; host state: 2026-11-28
+**Last updated:** 2026-12-14; host state: 2026-11-28
 
 > **2026-11-28:** the panel is not deployed. The "Oracle production" paths and
 > the API host below describe the previous deployment. The live corpus on
@@ -19,6 +19,7 @@ the mounted SQLite database.
 | Layer | Source |
 |-------|--------|
 | UI groups, display names, and sort order | `frontend/src/config/expertConfig.ts` |
+| Canonical agent/Scout groups (`AGENT_CONTEXT_EXPERT_GROUPS`: 11 `tech` + 11 `tech_business` + 5 `visual`, disjoint base groups; `resolve_expert_scope("ai")` = 22 AI channels for Znakhar) | `backend/src/expert_groups.py` |
 | Runtime expert list and stats | `expert_metadata` + related rows in SQLite |
 | Local SQLite path | `backend/data/experts.db` |
 | Former Oracle production SQLite path (offline) | `/home/ubuntu/apps/experts-panel/data/experts.db` on the terminated VM, mounted at `/app/data/experts.db` in `panel` |
@@ -32,6 +33,11 @@ does **not** update production SQLite. The standard data release runs
 > через `.github/workflows/deploy-oracle.yml`); с 2026-10-28 хост терминирован
 > и API offline. Устаревшая инфраструктура Fly.io удалена 24.08.2026:
 > `fly releases` / `fly status` в этом документе больше не используются.
+
+The `Tech` (11), `Tech & Business` (11), and `Visual` (5) tables below are
+verified against `AGENT_CONTEXT_EXPERT_GROUPS` in `backend/src/expert_groups.py`:
+the base groups are a disjoint partition, and Znakhar's `resolve_expert_scope("ai")`
+is exactly `tech` + `tech_business` (22 channels, no visual/`video_hub`/lessons).
 
 ---
 
