@@ -88,6 +88,17 @@ def read_evidence(events: list[dict]) -> dict[str, dict]:
                 record["conflict"] = True
             record["parts"][offset] = content
             record["content_chars"] = total
+            # Several `show` calls for the same post (different content_offset
+            # or --comment-ids windows) must accumulate the comments they read.
+            comments_by_id = record.setdefault("comments_by_id", {})
+            for comment in source.get("comments") or []:
+                if not isinstance(comment, dict) or comment.get("comment_id") is None:
+                    continue
+                try:
+                    comment_id = int(comment["comment_id"])
+                except (TypeError, ValueError):
+                    continue
+                comments_by_id[comment_id] = comment
     for record in reads.values():
         text = ""
         for offset, part in sorted(record["parts"].items()):
@@ -99,6 +110,15 @@ def read_evidence(events: list[dict]) -> dict[str, dict]:
             text += part[overlap:]
         record["content"] = text
         record["fully_read"] = not record["conflict"] and len(text) >= record["content_chars"]
+        comments_by_id = record.get("comments_by_id") or {}
+        if comments_by_id:
+            record["comments"] = sorted(
+                comments_by_id.values(),
+                key=lambda comment: (
+                    str(comment.get("created_at") or ""),
+                    int(comment.get("comment_id") or 0),
+                ),
+            )
     return reads
 
 
@@ -217,6 +237,21 @@ def build_repair_prompt(report: dict) -> str | None:
             "5) В ответе нет подтверждённых source_key (и не завершён протокол отсутствия сигнала: "
             "минимум 3 разных успешных search + digest). Добавь source_key прочитанных источников "
             "либо заверши проверку."
+        )
+
+    comments_unread = report.get("comments_unread") or []
+    if comments_unread:
+        items.append(
+            "6) Ссылки на комментарии #c<id> не прочитаны — прочитай родительский пост с точными "
+            "id (`scout show <parent_key> --comment-ids <id>`) или убери эти ссылки: "
+            + ", ".join(comments_unread)
+        )
+    comment_quotes_unverified = report.get("comment_quotes_unverified") or []
+    if comment_quotes_unverified:
+        items.append(
+            "7) Цитаты из комментариев #c<id> не подтверждены посимвольно — сними кавычки и "
+            "переформулируй либо вставь точный фрагмент текста этого комментария: "
+            + ", ".join(comment_quotes_unverified)
         )
 
     if not items:

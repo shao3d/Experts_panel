@@ -35,6 +35,7 @@ HELPER = BACKEND_DIR / "scripts" / "expert_scout.py"
 PY = BACKEND_DIR / ".venv" / "bin" / "python"
 
 KEY_RE = re.compile(r"\b([a-z][a-z_]{2,}:\d+)\b")
+COMMENT_KEY_RE = re.compile(r"\b([a-z][a-z_]{2,}:\d+)#c(\d+)\b")
 QUOTE_RE = re.compile(r'«([^»]{25,})»|“([^”]{25,})”|"([^"\n]{25,})"')
 MIN_QUOTE = 25
 
@@ -49,6 +50,18 @@ def extract_keys(answer: str) -> list[str]:
     keys = []
     for key in KEY_RE.findall(answer):
         if not key.startswith("localhost:") and key not in keys:
+            keys.append(key)
+    return keys
+
+
+def extract_comment_keys(answer: str) -> list[str]:
+    """Return unique `expert:msg#c<id>` references in order of appearance."""
+    keys: list[str] = []
+    for parent, comment_id in COMMENT_KEY_RE.findall(answer):
+        if parent.startswith("localhost:"):
+            continue
+        key = f"{parent}#c{comment_id}"
+        if key not in keys:
             keys.append(key)
     return keys
 
@@ -142,12 +155,52 @@ def bound_quote_details(answer: str, sources: dict[str, str], reads: dict | None
                              if start + item.start() > match.end()]
                 end = following[0] if following else end
                 start = item_start
-        candidates = list(KEY_RE.finditer(answer, start, end))
+        candidates = [
+            (match.start(), match.end(), match.group(1), None)
+            for match in KEY_RE.finditer(answer, start, end)
+        ]
+        candidates += [
+            (match.start(), match.end(), match.group(1), match.group(2))
+            for match in COMMENT_KEY_RE.finditer(answer, start, end)
+        ]
         if not candidates:
             details.append({"quote": quote, "status": "unbound", "bound_key": None})
             continue
-        nearest = min(candidates, key=lambda k: min(abs(k.start()-match.end()), abs(k.end()-match.start())))
-        key = nearest.group(1)
+        # Prefer the longer match on a tie: `expert:1#c2` is the comment citation,
+        # while its parent `expert:1` also matches KEY_RE at the same offset.
+        nearest = min(
+            candidates,
+            key=lambda k: (
+                min(abs(k[0]-match.end()), abs(k[1]-match.start())),
+                -(k[1]-k[0]),
+            ),
+        )
+        key, comment_id = nearest[2], nearest[3]
+        if comment_id is not None:
+            comment_key = f"{key}#c{comment_id}"
+            comment = (reads or {}).get(key, {}).get("comments_by_id", {}).get(int(comment_id))
+            if not comment:
+                details.append(
+                    {
+                        "quote": quote,
+                        "status": "comment_unread",
+                        "bound_key": comment_key,
+                        "comment_key": comment_key,
+                    }
+                )
+                continue
+            # An explicit #c<id> may quote a community comment: the author-only
+            # restriction applies to post-level citations, not to this one.
+            status = quote_in_sources(quote, {comment_key: str(comment.get("text") or "")})
+            details.append(
+                {
+                    "quote": quote,
+                    "status": status,
+                    "bound_key": comment_key,
+                    "comment_key": comment_key,
+                }
+            )
+            continue
         evidence = sources.get(key, "")
         if reads and re.search(r'комментар|comment|reply',answer[start:end],re.I):
             evidence = "\n".join(c.get('text','') for c in reads.get(key,{}).get('comments',[]) if c.get('is_author'))
@@ -186,6 +239,7 @@ def detect_loops(events_path: Path) -> list[dict]:
 
 def assess_answer(answer: str, events: list[dict] | None = None, *, lookup_unread: bool = True) -> dict:
     keys = extract_keys(answer)
+    comment_keys = extract_comment_keys(answer)
     reads = read_evidence(events or [])
     verification_error = None
     sources = {key: reads[key]['content'] for key in keys if key in reads}
@@ -202,10 +256,21 @@ def assess_answer(answer: str, events: list[dict] | None = None, *, lookup_unrea
         for k in incomplete
         if not reads[k].get('conflict') and len(reads[k]['content']) < reads[k].get('content_chars', 0)
     }
+    comments_unread: list[str] = []
+    for comment_key in comment_keys:
+        parent, _, raw_comment_id = comment_key.partition("#c")
+        read_comments = reads.get(parent, {}).get("comments_by_id", {})
+        if parent not in reads or int(raw_comment_id) not in read_comments:
+            comments_unread.append(comment_key)
     quotes = extract_quotes(answer)
     quote_details = bound_quote_details(answer,sources,reads)
     statuses = {item["quote"]: str(item["status"]) for item in quote_details}
     unverified = sorted(q for q,status in statuses.items() if status != 'ok')
+    comment_quotes_unverified = sorted({
+        str(item.get("comment_key"))
+        for item in quote_details
+        if item.get("comment_key") and item["status"] != "ok"
+    })
     quote_issues = [
         {"quote": item["quote"], "reason": item["status"], "bound_key": item["bound_key"]}
         for item in quote_details
@@ -223,9 +288,12 @@ def assess_answer(answer: str, events: list[dict] | None = None, *, lookup_unrea
     catalog_only = bool(completed) and {c['args'].get('command') for c in completed} <= {'experts', 'videos', 'lessons'}
     uncited = not keys and not protocol and not catalog_only
     unfinished = events is not None and not finished(events)
-    problems = bool(missing or unread or incomplete or unverified or loops or verification_error or uncited or unfinished)
+    problems = bool(missing or unread or incomplete or unverified or loops or verification_error or uncited or unfinished
+                    or comments_unread or comment_quotes_unverified)
     return {'keys_total':len(keys),'keys_missing':missing,'keys_unread':unread,
             'keys_incomplete':incomplete,'incomplete_offsets':incomplete_offsets,
+            'comment_keys_total':len(comment_keys),'comments_unread':comments_unread,
+            'comment_quotes_unverified':comment_quotes_unverified,
             'quotes_total':len(quotes),'quotes_unverified':unverified,
             'quote_issues':quote_issues,
             'tool_loops':loops,'verification_error':verification_error,'uncited_answer':uncited,
@@ -262,6 +330,8 @@ def main() -> int:
     quotes = extract_quotes(answer)
     missing_keys, unread_keys, incomplete_keys = report['keys_missing'],report['keys_unread'],report['keys_incomplete']
     unverified, loops = report['quotes_unverified'],report['tool_loops']
+    comments_unread = report['comments_unread']
+    comment_quotes_unverified = report['comment_quotes_unverified']
     verification_error, uncited, unfinished = report['verification_error'],report['uncited_answer'],report['unfinished_run']
     problems = report['status'] != 'completed'
     summary = (
@@ -291,6 +361,13 @@ def main() -> int:
             warnings.append(f"sources not fully read: {', '.join(incomplete_keys)}")
         if unverified:
             warnings.append("verbatim quotations not verified against their cited source")
+        if comments_unread:
+            warnings.append(f"comments not opened: {', '.join(comments_unread)}")
+        if comment_quotes_unverified:
+            warnings.append(
+                "comment quotations not verified against their #c<id>: "
+                + ", ".join(comment_quotes_unverified)
+            )
         if verification_error:
             warnings.append(verification_error)
         if uncited:

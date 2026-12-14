@@ -74,3 +74,84 @@ def test_session_id_and_repair_prompt_helpers():
     assert build_repair_prompt({"status": "partial", "tool_loops": [{"tool": "scout", "calls": 3}], "keys_unread": ["a:1"]}) is None
     assert build_repair_prompt({"status": "partial", "verification_error": "boom"}) is None
     assert build_repair_prompt({"status": "partial", "unfinished_run": True}) is None
+
+
+def comment_event(comments, *, key="expert:1", text="abcdefghij", offset=0, total=10):
+    source = {
+        "source_key": key,
+        "content": text,
+        "content_offset": offset,
+        "content_chars": total,
+        "comments": comments,
+    }
+    return {
+        "type": "tool_use",
+        "part": {
+            "tool": "scout",
+            "state": {
+                "status": "completed",
+                "input": {"command": "show"},
+                "output": json.dumps([source]),
+            },
+        },
+    }
+
+
+def comment(comment_id, text, *, is_author=True, created_at="2026-01-01"):
+    return {
+        "comment_id": comment_id,
+        "text": text,
+        "author": "Author" if is_author else "Community",
+        "created_at": created_at,
+        "is_author": is_author,
+        "evidence_role": "author" if is_author else "community",
+    }
+
+
+def test_show_calls_merge_comments_by_id_without_duplicates():
+    reads = read_evidence([
+        comment_event([comment(1, "first author reply")]),
+        comment_event([
+            comment(2, "second community reply", is_author=False),
+            comment(1, "first author reply"),
+        ]),
+    ])
+    record = reads["expert:1"]
+
+    assert set(record["comments_by_id"]) == {1, 2}
+    assert isinstance(next(iter(record["comments_by_id"])), int)
+    assert [item["comment_id"] for item in record["comments"]] == [1, 2]
+    assert record["fully_read"] is True
+
+
+def test_comment_search_snippets_are_not_read_evidence():
+    search = {
+        "type": "tool_use",
+        "part": {
+            "tool": "scout",
+            "state": {
+                "status": "completed",
+                "input": {"command": "comment_search", "query": "camera"},
+                "output": json.dumps({
+                    "status": "completed",
+                    "results": [{"comment_key": "expert:1#c7", "snippet": "<<camera>>"}],
+                }),
+            },
+        },
+    }
+    assert read_evidence([search]) == {}
+
+
+def test_repair_prompt_covers_unread_and_unverified_comments():
+    from src.utils.scout_evidence import build_repair_prompt
+
+    prompt = build_repair_prompt({
+        "status": "partial",
+        "comments_unread": ["expert:1#c99"],
+        "comment_quotes_unverified": ["expert:1#c7"],
+    })
+    assert prompt is not None
+    assert "expert:1#c99" in prompt
+    assert "--comment-ids <id>" in prompt
+    assert "expert:1#c7" in prompt
+    assert "Цитаты из комментариев" in prompt

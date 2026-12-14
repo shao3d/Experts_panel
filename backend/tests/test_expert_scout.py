@@ -9,7 +9,7 @@ from contextlib import nullcontext
 import json
 import sqlite3
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -1289,4 +1289,231 @@ def test_matrix_map_degrades_on_broken_json(scout, monkeypatch, capsys, tmp_path
     payload = json.loads(capsys.readouterr().out)
     assert payload["status"] == "partial"
     assert payload["warnings"] == ["matrix_unavailable"]
+
+
+# ============================================================================
+# comment_search (comments_fts)
+# ============================================================================
+
+
+def _comment_fts_corpus(scout) -> sqlite3.Connection:
+    """In-memory corpus with visual + AI experts and a comments_fts mirror."""
+    from src.expert_groups import AGENT_CONTEXT_EXPERT_GROUPS, resolve_expert_scope
+
+    now = datetime.now(timezone.utc)
+    post_recent = (now - timedelta(days=2)).strftime("%Y-%m-%d %H:%M:%S")
+    recent = (now - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
+    old = (now - timedelta(days=40)).strftime("%Y-%m-%d %H:%M:%S")
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE expert_metadata (expert_id TEXT)")
+    known = [
+        *resolve_expert_scope("ai"),
+        *AGENT_CONTEXT_EXPERT_GROUPS["visual"],
+        "video_hub",
+    ]
+    conn.executemany(
+        "INSERT INTO expert_metadata VALUES (?)",
+        [(expert_id,) for expert_id in dict.fromkeys(known)],
+    )
+    conn.execute(
+        """
+        CREATE TABLE posts (
+            post_id INTEGER PRIMARY KEY, expert_id TEXT, telegram_message_id INTEGER,
+            channel_username TEXT, channel_id TEXT, created_at TEXT, author_name TEXT,
+            author_id TEXT, message_text TEXT, reply_count INTEGER, view_count INTEGER,
+            media_metadata TEXT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE comments (
+            comment_id INTEGER PRIMARY KEY, post_id INTEGER, comment_text TEXT,
+            author_id TEXT, author_name TEXT, created_at TEXT
+        )
+        """
+    )
+    conn.execute(
+        "CREATE VIRTUAL TABLE comments_fts USING fts5("
+        "content, post_id UNINDEXED, expert_id UNINDEXED, created_at UNINDEXED, "
+        "tokenize='unicode61')"
+    )
+    conn.execute(
+        "INSERT INTO posts VALUES (1, 'llm_under_hood', 937, 'llm_under_hood', '937',"
+        " ?, 'Rinat Abdullin', 'channel937', 'post about camera work', 0, 0, NULL)",
+        (post_recent,),
+    )
+    conn.execute(
+        "INSERT INTO posts VALUES (2, 'acidcrunch', 2062, 'AcidCrunch', 'channel55',"
+        " ?, 'Acid', 'channel55', ?, 0, 0, NULL)",
+        (post_recent, "long post excerpt " * 30),
+    )
+    comments = [
+        (310, 1, "verified personal camera reply about movement",
+         "65341407", "Rinat Abdullin", recent),
+        (311, 1, "camera", "999", "Flooder", old),
+        (320, 2, "channel camera answer with lighting notes",
+         "55", "Acid", recent),
+        (321, 2, "camera community old remark", "888", "Fan", old),
+        (322, 2, "camera long community answer about stabilisation",
+         "889", "Writer", recent),
+    ]
+    conn.executemany("INSERT INTO comments VALUES (?,?,?,?,?,?)", comments)
+    conn.execute(
+        "INSERT INTO comments_fts(rowid, content, post_id, expert_id, created_at) "
+        "SELECT c.comment_id, c.comment_text, c.post_id, p.expert_id, c.created_at "
+        "FROM comments c JOIN posts p ON p.post_id = c.post_id"
+    )
+    conn.commit()
+    return conn
+
+
+def test_comment_search_fails_closed_without_comments_fts(
+    scout, tmp_path, monkeypatch, capsys
+):
+    backend = tmp_path / "backend"
+    (backend / "data").mkdir(parents=True)
+    db = backend / "data" / "experts.db"
+    with sqlite3.connect(db) as conn:
+        conn.executescript(
+            """
+            CREATE TABLE expert_metadata (expert_id TEXT);
+            CREATE TABLE posts (
+                post_id INTEGER PRIMARY KEY, expert_id TEXT, telegram_message_id INTEGER,
+                channel_username TEXT, channel_id TEXT, created_at TEXT, author_name TEXT,
+                author_id TEXT, message_text TEXT
+            );
+            CREATE TABLE comments (
+                comment_id INTEGER PRIMARY KEY, post_id INTEGER, comment_text TEXT,
+                author_id TEXT, author_name TEXT, created_at TEXT
+            );
+            INSERT INTO expert_metadata VALUES ('acidcrunch');
+            INSERT INTO comments VALUES (1, 1, 'camera text', '1', 'A', '2026-01-01');
+            """
+        )
+    monkeypatch.setattr(scout, "_load_backend", lambda: backend)
+
+    assert scout.main(["comment_search", "camera", "--json"]) == 2
+    out = capsys.readouterr()
+    payload = json.loads(out.out)
+    assert payload["status"] == "error"
+    assert payload["error"] == "comments_fts_unavailable"
+    assert "results" not in payload
+
+    assert scout.main(["comment_search", "camera"]) == 2
+    err = capsys.readouterr().err
+    assert "error: comments_fts_unavailable" in err
+
+
+def test_comment_search_scopes_fields_and_author_verification(
+    scout, monkeypatch, capsys
+):
+    conn = _comment_fts_corpus(scout)
+    _mock_corpus(scout, monkeypatch, conn)
+
+    args = scout.build_parser().parse_args(
+        ["comment_search", "camera", "--scope", "ai", "--json"]
+    )
+    assert scout.cmd_comment_search(args) == 0
+    ai_payload = json.loads(capsys.readouterr().out)
+    assert ai_payload["scope"] == "ai"
+    assert ai_payload["status"] == "completed"
+    assert ai_payload["candidate_pool_size"] == 2
+    assert {item["comment_id"] for item in ai_payload["results"]} == {310, 311}
+
+    item = next(r for r in ai_payload["results"] if r["comment_id"] == 310)
+    assert isinstance(item["comment_id"], int)
+    assert item["source_key"] == "llm_under_hood:937"
+    assert item["comment_key"] == "llm_under_hood:937#c310"
+    assert item["expert_id"] == "llm_under_hood"
+    assert item["author"] == "Rinat Abdullin"
+    assert item["is_author"] is True and item["evidence_role"] == "author"
+    assert item["created_at"] > item["post_created_at"]  # comment date, not post date
+    assert "<<camera>>" in item["snippet"]
+    assert item["post_excerpt"] == "post about camera work"
+    assert all(
+        key in item
+        for key in (
+            "comment_id", "source_key", "comment_key", "expert_id", "created_at",
+            "post_created_at", "author", "is_author", "evidence_role", "snippet",
+            "post_excerpt",
+        )
+    )
+
+    args = scout.build_parser().parse_args(
+        ["comment_search", "camera", "--scope", "default", "--json"]
+    )
+    assert scout.cmd_comment_search(args) == 0
+    visual_payload = json.loads(capsys.readouterr().out)
+    assert visual_payload["scope"] == "default"
+    assert {item["expert_id"] for item in visual_payload["results"]} == {"acidcrunch"}
+    assert {item["comment_id"] for item in visual_payload["results"]} == {320, 321, 322}
+    long_post = next(r for r in visual_payload["results"] if r["comment_id"] == 320)
+    assert len(long_post["post_excerpt"]) <= 200
+    assert long_post["is_author"] is True and long_post["evidence_role"] == "author"
+
+    # --author-only keeps the channel author and the verified personal id.
+    args = scout.build_parser().parse_args(
+        ["comment_search", "camera", "--experts", "llm_under_hood,acidcrunch",
+         "--author-only", "--json"]
+    )
+    assert scout.cmd_comment_search(args) == 0
+    author_payload = json.loads(capsys.readouterr().out)
+    assert {item["comment_id"] for item in author_payload["results"]} == {310, 320}
+    assert all(item["is_author"] for item in author_payload["results"])
+
+    # --min-chars filters short community replies.
+    args = scout.build_parser().parse_args(
+        ["comment_search", "camera", "--scope", "ai", "--min-chars", "10", "--json"]
+    )
+    assert scout.cmd_comment_search(args) == 0
+    min_chars_payload = json.loads(capsys.readouterr().out)
+    assert {item["comment_id"] for item in min_chars_payload["results"]} == {310}
+
+
+def test_comment_search_recent_days_and_pagination(scout, monkeypatch, capsys):
+    conn = _comment_fts_corpus(scout)
+    _mock_corpus(scout, monkeypatch, conn)
+
+    args = scout.build_parser().parse_args(
+        ["comment_search", "camera", "--experts", "llm_under_hood,acidcrunch",
+         "--recent-days", "5", "--json"]
+    )
+    assert scout.cmd_comment_search(args) == 0
+    recent_payload = json.loads(capsys.readouterr().out)
+    assert {item["comment_id"] for item in recent_payload["results"]} == {310, 320, 322}
+
+    seen: list[int] = []
+    cursor = 0
+    pages = 0
+    while cursor is not None:
+        args = scout.build_parser().parse_args(
+            ["comment_search", "camera", "--experts", "llm_under_hood,acidcrunch",
+             "--limit", "2", "--cursor", str(cursor), "--json"]
+        )
+        assert scout.cmd_comment_search(args) == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert payload["candidate_pool_size"] == 5
+        page_ids = [item["comment_id"] for item in payload["results"]]
+        assert len(page_ids) <= 2
+        assert not set(page_ids) & set(seen)
+        seen.extend(page_ids)
+        cursor = payload["next_cursor"]
+        pages += 1
+    assert sorted(seen) == [310, 311, 320, 321, 322]
+    assert pages == 3
+
+
+def test_comment_search_parser_contract(scout):
+    parser = scout.build_parser()
+    args = parser.parse_args(["comment_search", "q"])
+    assert args.command == "comment_search"
+    assert args.min_chars == 0 and args.author_only is False
+    assert args.limit == scout.DEFAULT_LIMIT and args.cursor == 0
+    assert parser.parse_args(
+        ["comment_search", "q", "--scope", "ai", "--author-only"]
+    ).scope == "ai"
+    with pytest.raises(SystemExit):
+        parser.parse_args(["comment_search", "q", "--scope", "ai", "--experts", "refat"])
 

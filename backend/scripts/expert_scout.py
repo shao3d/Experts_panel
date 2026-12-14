@@ -37,6 +37,7 @@ if str(_SCRIPT_BACKEND_DIR) not in sys.path:
 from src.expert_comment_authors import (  # noqa: E402  (path bootstrap above)
     author_ids_for_post,
     is_author_comment,
+    verified_personal_author_ids,
 )
 
 try:
@@ -271,6 +272,50 @@ def _fts_search(
         if not python_filter or int(pid) in allowed_post_ids
     ]
     return out[:top_k], None
+
+
+# Comments store the bare channel id; posts may store "channelXXX" or nothing.
+# This mirrors `normalize_channel_author_id`/`is_author_comment` in SQL so that
+# `--author-only` filters and paginates the real matching set.
+_COMMENT_NORMALIZED_AUTHOR_SQL = (
+    "CASE WHEN c.author_id LIKE 'channel%' THEN SUBSTR(c.author_id, 8) "
+    "ELSE c.author_id END"
+)
+_POST_NORMALIZED_AUTHOR_SQL = (
+    "CASE WHEN COALESCE(p.author_id, '') = '' THEN "
+    "CASE WHEN p.channel_id LIKE 'channel%' THEN SUBSTR(p.channel_id, 8) "
+    "ELSE p.channel_id END "
+    "ELSE CASE WHEN p.author_id LIKE 'channel%' THEN SUBSTR(p.author_id, 8) "
+    "ELSE p.author_id END END"
+)
+
+
+def _author_only_sql(expert_ids: list[str]) -> tuple[str, list[Any]]:
+    """SQL equivalent of `is_author_comment` for the selected experts."""
+    clauses = [
+        "(COALESCE(c.author_id, '') <> '' AND "
+        f"{_COMMENT_NORMALIZED_AUTHOR_SQL} = {_POST_NORMALIZED_AUTHOR_SQL})"
+    ]
+    params: list[Any] = []
+    for expert_id in expert_ids:
+        personal_ids = verified_personal_author_ids(expert_id)
+        if not personal_ids:
+            continue
+        placeholders = ",".join("?" for _ in personal_ids)
+        clauses.append(
+            f"(p.expert_id = ? AND {_COMMENT_NORMALIZED_AUTHOR_SQL} "
+            f"IN ({placeholders}))"
+        )
+        params.append(expert_id)
+        params.extend(personal_ids)
+    return "(" + " OR ".join(clauses) + ")", params
+
+
+def _comments_fts_available(conn: sqlite3.Connection) -> bool:
+    return conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type IN ('table','view') "
+        "AND name = 'comments_fts'"
+    ).fetchone() is not None
 
 
 def _embed_query(query: str) -> tuple[bytes | None, str | None]:
@@ -1158,6 +1203,248 @@ def cmd_search(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_comment_search(args: argparse.Namespace) -> int:
+    """BM25 search over the standalone comments_fts mirror.
+
+    This command is deliberately fail-closed: without the FTS table it exits 2
+    and never falls back to a LIKE scan. Comment snippets select what to read;
+    `show <parent_key> --comment-ids <id>` is still required before citing.
+    """
+    query = (args.query or "").strip()
+    if not query:
+        print("error: query must not be empty", file=sys.stderr)
+        return 2
+    min_chars = getattr(args, "min_chars", 0)
+    if min_chars < 0:
+        print("error: --min-chars must be >= 0", file=sys.stderr)
+        return 2
+    cursor = max(0, getattr(args, "cursor", 0))
+    limit = max(1, min(getattr(args, "limit", DEFAULT_LIMIT), MAX_LIMIT))
+
+    backend_dir = _load_backend()
+    db_path = _resolve_db_path(backend_dir, args.db)
+    scope = getattr(args, "scope", None)
+    cutoff = _cutoff_iso(getattr(args, "recent_days", None))
+
+    with _connect(db_path) as conn:
+        if not _comments_fts_available(conn):
+            error = "comments_fts_unavailable"
+            if args.json:
+                print(
+                    json.dumps(
+                        {
+                            "status": "error",
+                            "error": error,
+                            "query": query,
+                            "message": (
+                                "comments_fts is missing; apply migration "
+                                "025_comments_fts.sql. No LIKE fallback is used."
+                            ),
+                        },
+                        ensure_ascii=False,
+                        indent=2,
+                    )
+                )
+            else:
+                print(f"error: {error}", file=sys.stderr)
+            return 2
+
+        unknown_experts: list[str] = []
+        try:
+            if scope == "default":
+                expert_ids, unknown_experts = _expert_ids(conn, None, "visual")
+            elif scope == "ai":
+                from src.expert_groups import resolve_expert_scope
+
+                requested = resolve_expert_scope("ai")
+                known = {
+                    row[0]
+                    for row in conn.execute("SELECT expert_id FROM expert_metadata")
+                }
+                expert_ids = [expert_id for expert_id in requested if expert_id in known]
+                unknown_experts = [
+                    expert_id for expert_id in requested if expert_id not in known
+                ]
+            else:
+                expert_ids, unknown_experts = _expert_ids(
+                    conn, getattr(args, "experts", None), getattr(args, "group", None)
+                )
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+
+        payload = _comment_search_payload(
+            conn,
+            query=query,
+            expert_ids=expert_ids,
+            unknown_experts=unknown_experts,
+            scope=scope,
+            min_chars=min_chars,
+            author_only=getattr(args, "author_only", False),
+            cutoff=cutoff,
+            cursor=cursor,
+            limit=limit,
+        )
+
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        warnings = payload["warnings"]
+        if warnings:
+            print(f"# warnings: {'; '.join(warnings)}")
+        scope_label = scope or ",".join(expert_ids)
+        print(
+            f"# comment_search scope={scope_label} query={query!r} "
+            f"candidates={payload['candidate_pool_size']} "
+            f"next_cursor={payload['next_cursor']}"
+        )
+        for item in payload["results"]:
+            print(
+                f"- {item['comment_key']} [{item['created_at']}] "
+                f"({item['evidence_role']}) {item['author']}: {item['snippet']}\n"
+                f"  post {item['source_key']} [{item['post_created_at']}]: "
+                f"{item['post_excerpt']}"
+            )
+    return 0
+
+
+def _comment_search_payload(
+    conn: sqlite3.Connection,
+    *,
+    query: str,
+    expert_ids: list[str],
+    unknown_experts: list[str],
+    scope: str | None,
+    min_chars: int,
+    author_only: bool,
+    cutoff: str | None,
+    cursor: int,
+    limit: int,
+) -> dict[str, Any]:
+    from src.services.fts5_retrieval_service import sanitize_fts5_query
+
+    match_query = sanitize_fts5_query(_expand_fts_query(query))
+    warnings: list[str] = []
+    if unknown_experts:
+        warnings.append(f"unknown_experts: {','.join(unknown_experts)}")
+    base: dict[str, Any] = {
+        "status": "partial" if warnings else "completed",
+        "query": query,
+        "warnings": warnings,
+        "candidate_pool_size": 0,
+        "next_cursor": None,
+        "results": [],
+    }
+    if scope:
+        base["scope"] = scope
+    if not expert_ids:
+        base["warnings"] = [*warnings, "no_known_experts_selected"]
+        base["status"] = "partial"
+        return base
+    if not match_query:
+        base["warnings"] = [*warnings, "fts_query_empty_after_sanitize"]
+        return base
+
+    placeholders = ",".join("?" for _ in expert_ids)
+    where = [
+        "comments_fts MATCH ?",
+        f"f.expert_id IN ({placeholders})",
+        "LENGTH(COALESCE(c.comment_text, '')) >= ?",
+    ]
+    params: list[Any] = [match_query, *expert_ids, min_chars]
+    if cutoff:
+        where.append("c.created_at >= ?")
+        params.append(cutoff)
+    if author_only:
+        clause, author_params = _author_only_sql(expert_ids)
+        where.append(clause)
+        params.extend(author_params)
+    where_sql = "\n          AND ".join(where)
+    joins = """
+        FROM comments_fts f
+        JOIN comments c ON c.comment_id = f.rowid
+        JOIN posts p ON p.post_id = c.post_id
+    """
+
+    try:
+        total = int(
+            conn.execute(
+                f"SELECT COUNT(*) {joins} WHERE {where_sql}", params
+            ).fetchone()[0]
+        )
+        rows = conn.execute(
+            f"""
+            SELECT c.comment_id,
+                   c.comment_text,
+                   c.author_name,
+                   c.author_id,
+                   c.created_at AS comment_created_at,
+                   p.expert_id,
+                   p.telegram_message_id,
+                   p.author_id AS post_author_id,
+                   p.channel_id,
+                   p.created_at AS post_created_at,
+                   p.message_text,
+                   snippet(comments_fts, 0, '<<', '>>', ' … ', 32) AS snip
+            {joins}
+            WHERE {where_sql}
+            ORDER BY f.rank ASC, c.comment_id DESC
+            LIMIT ? OFFSET ?
+            """,
+            [*params, limit, cursor],
+        ).fetchall()
+    except sqlite3.OperationalError as exc:
+        base["status"] = "partial"
+        base["warnings"] = [*warnings, f"comments_fts_error: {exc}"]
+        return base
+
+    results: list[dict[str, Any]] = []
+    for (
+        comment_id,
+        comment_text,
+        comment_author_name,
+        comment_author_id,
+        comment_created_at,
+        post_expert_id,
+        telegram_message_id,
+        post_author_id,
+        channel_id,
+        post_created_at,
+        post_message_text,
+        snip,
+    ) in rows:
+        is_author = is_author_comment(
+            post_expert_id, comment_author_id, post_author_id, channel_id
+        )
+        source_key = f"{post_expert_id}:{telegram_message_id}"
+        comment_key = f"{source_key}#c{int(comment_id)}"
+        snippet = snip or _excerpt(comment_text or "", MAX_SNIPPET_CHARS)
+        results.append(
+            {
+                "comment_id": int(comment_id),
+                "source_key": source_key,
+                "comment_key": comment_key,
+                "expert_id": post_expert_id,
+                "created_at": comment_created_at,
+                "post_created_at": post_created_at,
+                "author": comment_author_name or "",
+                "is_author": bool(is_author),
+                "evidence_role": "author" if is_author else "community",
+                "snippet": _excerpt(snippet, MAX_SNIPPET_CHARS),
+                "post_excerpt": _excerpt(str(post_message_text or ""), 200),
+            }
+        )
+    next_cursor = cursor + len(results) if cursor + len(results) < total else None
+    base.update(
+        {
+            "candidate_pool_size": total,
+            "next_cursor": next_cursor,
+            "results": results,
+        }
+    )
+    return base
+
+
 def _matrix_path(backend_dir: Path) -> Path:
     """Resolve the Knowledge Matrix path from the backend directory."""
     return (
@@ -1984,6 +2271,52 @@ def build_parser() -> argparse.ArgumentParser:
     search.add_argument("--json", action="store_true", help="Machine-readable JSON output")
     search.add_argument("--cursor", type=int, default=0, help="Continue the same query using next_cursor")
 
+    comment_search = subparsers.add_parser(
+        "comment_search",
+        help="BM25 search over expert comments (requires comments_fts; no LIKE fallback)",
+    )
+    comment_search.add_argument("query", help="Search query over comment text")
+    comment_selection = comment_search.add_mutually_exclusive_group()
+    comment_selection.add_argument(
+        "--scope",
+        choices=["default", "ai"],
+        help=(
+            "default = visual experts; ai = all 22 tech/tech_business AI experts; "
+            "mutually exclusive with --experts and --group"
+        ),
+    )
+    comment_selection.add_argument(
+        "--group",
+        help="Canonical group name (tech, tech_business, visual); resolved from src/expert_groups.py",
+    )
+    comment_selection.add_argument(
+        "--experts", help="Comma-separated expert_id subset (default: all)"
+    )
+    comment_search.add_argument(
+        "--min-chars",
+        type=int,
+        default=0,
+        help="Only comments with at least N chars of text (default 0)",
+    )
+    comment_search.add_argument(
+        "--author-only",
+        action="store_true",
+        help="Only verified author comments (channel author or verified personal id)",
+    )
+    comment_search.add_argument(
+        "--recent-days", type=int, default=None, help="Only comments newer than N days"
+    )
+    comment_search.add_argument(
+        "--limit",
+        type=int,
+        default=DEFAULT_LIMIT,
+        help=f"Max results (default {DEFAULT_LIMIT}, max {MAX_LIMIT})",
+    )
+    comment_search.add_argument(
+        "--cursor", type=int, default=0, help="Continue the same query using next_cursor"
+    )
+    comment_search.add_argument("--json", action="store_true", help="Machine-readable JSON output")
+
     lesson_search = subparsers.add_parser("lesson_search", help="Search the private owner lessons")
     lesson_search.add_argument("query")
     lesson_search.add_argument("--limit", type=int, default=20)
@@ -2032,6 +2365,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_matrix_map(args)
     if args.command == "search":
         return cmd_search(args)
+    if args.command == "comment_search":
+        return cmd_comment_search(args)
     if args.command == "lesson_search":
         from owner_lessons import search as search_lessons
         try:

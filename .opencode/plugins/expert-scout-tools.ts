@@ -8,7 +8,16 @@ const execFileAsync = promisify(execFile)
 const SCOUT_AGENT = "expert-scout"
 
 interface ScoutArgs {
-  command: "experts" | "videos" | "lessons" | "search" | "lesson_search" | "digest" | "show" | "matrix_map"
+  command:
+    | "experts"
+    | "videos"
+    | "lessons"
+    | "search"
+    | "comment_search"
+    | "lesson_search"
+    | "digest"
+    | "show"
+    | "matrix_map"
   query?: string
   experts?: string
   group?: string
@@ -33,6 +42,8 @@ interface ScoutArgs {
   comments_limit?: number
   min_comment_chars?: number
   comment_ids?: number[]
+  min_chars?: number
+  author_only?: boolean
 }
 
 // Registers the read-only `scout` tool for the Expert Scout contour (OpenCode 2
@@ -59,9 +70,19 @@ export default Plugin.define({
           properties: {
             command: {
               type: "string",
-              enum: ["experts", "videos", "lessons", "search", "lesson_search", "digest", "show", "matrix_map"],
+              enum: [
+                "experts",
+                "videos",
+                "lessons",
+                "search",
+                "comment_search",
+                "lesson_search",
+                "digest",
+                "show",
+                "matrix_map",
+              ],
               description:
-                "experts = roster; videos = VideoHub catalog; lessons = compact TOC of all owner lessons; search = hybrid search (supports scope=default for visual+video_hub+lessons in one call); lesson_search = owner lesson text search; digest = previews; show = full source; matrix_map = compact AI navigation map of the Knowledge Matrix (navigation only, never evidence); supports scope=ai and domain",
+                "experts = roster; videos = VideoHub catalog; lessons = compact TOC of all owner lessons; search = hybrid search (supports scope=default for visual+video_hub+lessons in one call); comment_search = BM25 search over comment text (requires comments_fts, no LIKE fallback); lesson_search = owner lesson text search; digest = previews; show = full source; matrix_map = compact AI navigation map of the Knowledge Matrix (navigation only, never evidence); supports scope=ai and domain",
             },
             query: {
               type: "string",
@@ -80,7 +101,7 @@ export default Plugin.define({
               type: "string",
               enum: ["default", "ai"],
               description:
-                "search: scope=default searches visual + video_hub + owner lessons (with full lessons TOC) in one call using a single embedding; scope=ai searches all 22 tech/tech_business AI experts in one call using a single embedding (no visual, video_hub, or lessons); mutually exclusive with experts, group, author, and cell. matrix_map: only ai (or omit)",
+                "search/comment_search: scope=default searches visual experts (search also adds video_hub + owner lessons) in one call; scope=ai searches all 22 tech/tech_business AI experts; mutually exclusive with experts and group. matrix_map: only ai (or omit)",
             },
             domain: {
               type: "string",
@@ -141,7 +162,7 @@ export default Plugin.define({
               type: "integer",
               minimum: 0,
               description:
-                "search/videos/digest: next_cursor from previous result; search requires the same query and scope",
+                "search/comment_search/videos/digest: next_cursor from previous result; search/comment_search require the same query and scope",
             },
             content_offset: {
               type: "integer",
@@ -191,6 +212,16 @@ export default Plugin.define({
               description:
                 "show only: exact comment ids to load for the parent post, regardless of comments_limit or min_comment_chars (max 50)",
             },
+            min_chars: {
+              type: "integer",
+              minimum: 0,
+              description: "comment_search only: only comments with at least N chars of text (default 0)",
+            },
+            author_only: {
+              type: "boolean",
+              description:
+                "comment_search only: only verified author comments (channel author or verified personal id)",
+            },
           },
           required: ["command"],
           additionalProperties: false,
@@ -205,8 +236,19 @@ export default Plugin.define({
           const argv: string[] = [helper, args.command]
           const scopeSelectors = [args.experts, args.group, args.scope].filter(Boolean).length
           if (scopeSelectors > 1) throw new Error("experts, group, and scope are mutually exclusive")
-          if (args.scope && !["search", "matrix_map"].includes(args.command))
-            throw new Error("scope is supported only by search and matrix_map")
+          if (args.scope && !["search", "matrix_map", "comment_search"].includes(args.command))
+            throw new Error("scope is supported only by search, comment_search, and matrix_map")
+          if (args.command === "comment_search") {
+            const forbidden: string[] = []
+            if (args.author !== undefined) forbidden.push("author")
+            if (args.cell !== undefined) forbidden.push("cell")
+            if (args.video_id !== undefined) forbidden.push("video_id")
+            if (args.domain !== undefined) forbidden.push("domain")
+            if (args.min_comment_chars !== undefined) forbidden.push("min_comment_chars")
+            if (args.comment_ids !== undefined) forbidden.push("comment_ids")
+            if (forbidden.length > 0)
+              throw new Error(`comment_search does not support ${forbidden.join(", ")}`)
+          }
           if (args.command === "matrix_map") {
             if (args.experts || args.group)
               throw new Error("matrix_map supports only scope=ai; experts and group are not allowed")
@@ -229,14 +271,33 @@ export default Plugin.define({
             if (args.comment_ids !== undefined)
               throw new Error("comment_ids is supported only by show")
           }
-          if (args.command === "search" || args.command === "lesson_search") {
+          if (args.command !== "comment_search") {
+            if (args.min_chars !== undefined)
+              throw new Error("min_chars is supported only by comment_search")
+            if (args.author_only !== undefined)
+              throw new Error("author_only is supported only by comment_search")
+          }
+          if (
+            args.command === "search" ||
+            args.command === "comment_search" ||
+            args.command === "lesson_search"
+          ) {
             if (!args.query || !args.query.trim()) {
-              throw new Error("search requires a non-empty query")
+              throw new Error(`${args.command} requires a non-empty query`)
             }
             argv.push(args.query)
             if (args.command === "lesson_search") {
               if (args.limit) argv.push("--limit", String(args.limit))
               if (args.cursor !== undefined) argv.push("--cursor", String(args.cursor))
+            } else if (args.command === "comment_search") {
+              if (args.experts) argv.push("--experts", args.experts)
+              if (args.group) argv.push("--group", args.group)
+              if (args.scope) argv.push("--scope", args.scope)
+              if (args.recent_days) argv.push("--recent-days", String(args.recent_days))
+              if (args.limit) argv.push("--limit", String(args.limit))
+              if (args.cursor !== undefined) argv.push("--cursor", String(args.cursor))
+              if (args.min_chars !== undefined) argv.push("--min-chars", String(args.min_chars))
+              if (args.author_only) argv.push("--author-only")
             } else {
               if (args.experts) argv.push("--experts", args.experts)
               if (args.group) argv.push("--group", args.group)

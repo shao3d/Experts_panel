@@ -212,3 +212,146 @@ def test_hallucinated_key_fails_and_annotates(verifier, tmp_path, monkeypatch, c
     assert "MISSING KEY: video_hub:47" in capsys.readouterr().out
     text = answer.read_text(encoding="utf-8")
     assert text.startswith("# WARNING:") and original in text
+
+
+# ============================================================================
+# expert:msg#c<comment_id> citations
+# ============================================================================
+
+Q_COMMUNITY = "Community comment about exact camera movement and lighting"
+Q_AUTHOR = "Author comment about the exact lens choice for the scene"
+Q_FAKE = "Completely fabricated words that never appeared in any comment"
+
+
+def _comment(comment_id, text, *, is_author):
+    return {
+        "comment_id": comment_id,
+        "text": text,
+        "author": "Author" if is_author else "Community",
+        "created_at": "2026-01-01 00:00:00",
+        "is_author": is_author,
+        "evidence_role": "author" if is_author else "community",
+    }
+
+
+def _show_event(key, comments=(), content="primary post text", status="completed"):
+    source = {
+        "source_key": key,
+        "content": content,
+        "content_offset": 0,
+        "content_chars": len(content),
+        "comments": list(comments),
+    }
+    return {
+        "type": "tool_use",
+        "part": {
+            "tool": "scout",
+            "state": {
+                "status": status,
+                "input": {"command": "show"},
+                "output": json.dumps([source]),
+            },
+        },
+    }
+
+
+STOP = {"type": "step_finish", "part": {"reason": "stop"}}
+
+
+def test_extract_comment_keys_is_unique_and_keeps_parent_keys(verifier):
+    answer = (
+        "См. expert:1#c7, expert:2#c9 и снова expert:1#c7; "
+        "localhost:56444#c1 и expert:3."
+    )
+    assert verifier.extract_comment_keys(answer) == ["expert:1#c7", "expert:2#c9"]
+    # Backwards compatibility: extract_keys still returns the parent post keys.
+    assert verifier.extract_keys(answer) == ["expert:1", "expert:2", "expert:3"]
+
+
+def test_read_comment_key_completes_the_answer(verifier):
+    events = [_show_event("expert:1", [_comment(7, Q_COMMUNITY, is_author=False)]), STOP]
+    report = verifier.assess_answer(
+        "Смотри комментарий expert:1#c7.", events, lookup_unread=False
+    )
+    assert report["status"] == "completed"
+    assert report["comment_keys_total"] == 1
+    assert report["comments_unread"] == []
+    assert report["comment_quotes_unverified"] == []
+
+
+def test_unread_comment_key_makes_the_answer_partial(verifier):
+    events = [_show_event("expert:1"), STOP]
+    report = verifier.assess_answer(
+        "Смотри комментарий expert:1#c99.", events, lookup_unread=False
+    )
+    assert report["status"] == "partial"
+    assert report["comments_unread"] == ["expert:1#c99"]
+    assert report["comment_keys_total"] == 1
+    assert report["keys_unread"] == []
+
+
+def test_comment_key_of_a_foreign_parent_is_unread(verifier):
+    # The scout read expert:2, never expert:1, so expert:1#c5 is not evidence.
+    events = [_show_event("expert:2", [_comment(5, Q_COMMUNITY, is_author=False)]), STOP]
+    report = verifier.assess_answer(
+        "Смотри комментарий expert:1#c5.", events, lookup_unread=False
+    )
+    assert report["status"] == "partial"
+    assert report["comments_unread"] == ["expert:1#c5"]
+    assert report["keys_unread"] == ["expert:1"]
+
+
+def test_verbatim_author_and_community_comment_quotes_are_ok(verifier):
+    events = [
+        _show_event(
+            "expert:1",
+            [
+                _comment(7, Q_COMMUNITY, is_author=False),
+                _comment(8, Q_AUTHOR, is_author=True),
+            ],
+        ),
+        STOP,
+    ]
+    answer = (
+        f"Комментарий community: «{Q_COMMUNITY}» — expert:1#c7.\n\n"
+        f"Комментарий автора: «{Q_AUTHOR}» — expert:1#c8."
+    )
+    report = verifier.assess_answer(answer, events, lookup_unread=False)
+    assert report["status"] == "completed"
+    assert report["quotes_unverified"] == []
+    assert report["comment_quotes_unverified"] == []
+
+
+def test_fabricated_comment_quote_is_flagged(verifier):
+    events = [
+        _show_event("expert:1", [_comment(7, Q_COMMUNITY, is_author=False)]),
+        STOP,
+    ]
+    answer = f"Комментарий: «{Q_FAKE}» — expert:1#c7."
+    report = verifier.assess_answer(answer, events, lookup_unread=False)
+    assert report["status"] == "partial"
+    assert Q_FAKE in report["quotes_unverified"]
+    assert report["comment_quotes_unverified"] == ["expert:1#c7"]
+    assert any(
+        issue["reason"] == "unverified" and issue["bound_key"] == "expert:1#c7"
+        for issue in report["quote_issues"]
+    )
+
+
+def test_post_level_comment_quote_stays_author_only(verifier):
+    """A plain expert:msg citation may not pass community words off as author."""
+    events = [
+        _show_event(
+            "expert:1",
+            [
+                _comment(7, Q_COMMUNITY, is_author=False),
+                _comment(8, Q_AUTHOR, is_author=True),
+            ],
+        ),
+        STOP,
+    ]
+    answer = f"Комментарий под постом: «{Q_COMMUNITY}» — expert:1."
+    report = verifier.assess_answer(answer, events, lookup_unread=False)
+    assert report["status"] == "partial"
+    assert Q_COMMUNITY in report["quotes_unverified"]
+    assert report["comment_quotes_unverified"] == []
