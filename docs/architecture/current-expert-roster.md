@@ -76,7 +76,7 @@ spellings to backend `expert_id` values before calling the Agent Context CLI.
 | `elkornacio` | Elkornacio | `elkornacio` |
 | `doronin` | Doronin | `kdoronin_blog` |
 | `vlad_kooklev` | Kooklev | `prod1337` |
-| `air_ai` | Air | `realtimeforai` |
+| `air_ai` | Air | `airforai` |
 | `silicbag` | SilicBag | `prompt_design` |
 | `kornish` | Kornishev | `NGI_ru` |
 | `aimasters_me` | Aimasters | `aimastersme` |

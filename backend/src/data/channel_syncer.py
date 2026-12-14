@@ -115,6 +115,7 @@ class TelegramChannelSyncer(SafeTelegramCommentsFetcher):
             error_msg = f"Cannot find channel {channel_username}: {e}"
             print(f"❌ {error_msg}")
             errors.append(error_msg)
+            await self.client.disconnect()
             return self._build_result(False, new_posts, updated_posts, [], errors, start_time)
 
         # Open database
