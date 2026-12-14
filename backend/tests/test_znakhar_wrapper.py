@@ -152,7 +152,7 @@ def _agent(argv: list[str]) -> str | None:
 
 
 def _run(script: Path, question: str, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603
         [str(script), question],
         cwd=REPO_ROOT,
         env=env,
@@ -233,5 +233,17 @@ def test_znakhar_usage_on_empty_question(tmp_path):
 
     assert proc.returncode == 2
     assert 'usage: znakhar.sh "<question>"' in proc.stderr
+    assert _calls(log) == []
+    assert not runs.exists() or not any(runs.iterdir())
+
+
+def test_znakhar_rejects_sol_engine_fail_closed(tmp_path):
+    env, log, runs = _wrapper_env(tmp_path)
+    env["EXPERT_SCOUT_ENGINE"] = "sol"
+
+    proc = _run(ZNAKHAR, "Что нового в tool calling?", env)
+
+    assert proc.returncode == 2
+    assert "EXPERT_SCOUT_AGENT=znakhar is not supported with EXPERT_SCOUT_ENGINE=sol" in proc.stderr
     assert _calls(log) == []
     assert not runs.exists() or not any(runs.iterdir())

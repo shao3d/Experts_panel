@@ -245,8 +245,8 @@ def _apply(conn: sqlite3.Connection, db_path: Path, *, rebuild: bool, started: f
     script.append(_migration_body())
     script.append(_schema_migrations_ddl())
     script.append(
-        "INSERT OR REPLACE INTO schema_migrations(name, applied_at) "
-        f"VALUES ('{MIGRATION_NAME}', datetime('now'));"  # noqa: S608 - constant name
+        "INSERT OR REPLACE INTO schema_migrations(name, applied_at) "  # noqa: S608
+        f"VALUES ('{MIGRATION_NAME}', datetime('now'));"
     )
     script.append("COMMIT;")
     try:

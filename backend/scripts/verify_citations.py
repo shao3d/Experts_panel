@@ -257,11 +257,12 @@ def assess_answer(answer: str, events: list[dict] | None = None, *, lookup_unrea
         if not reads[k].get('conflict') and len(reads[k]['content']) < reads[k].get('content_chars', 0)
     }
     comments_unread: list[str] = []
-    for comment_key in comment_keys:
-        parent, _, raw_comment_id = comment_key.partition("#c")
-        read_comments = reads.get(parent, {}).get("comments_by_id", {})
-        if parent not in reads or int(raw_comment_id) not in read_comments:
-            comments_unread.append(comment_key)
+    if events is not None:
+        for comment_key in comment_keys:
+            parent, _, raw_comment_id = comment_key.partition("#c")
+            read_comments = reads.get(parent, {}).get("comments_by_id", {})
+            if parent not in reads or int(raw_comment_id) not in read_comments:
+                comments_unread.append(comment_key)
     quotes = extract_quotes(answer)
     quote_details = bound_quote_details(answer,sources,reads)
     statuses = {item["quote"]: str(item["status"]) for item in quote_details}
@@ -334,10 +335,17 @@ def main() -> int:
     comment_quotes_unverified = report['comment_quotes_unverified']
     verification_error, uncited, unfinished = report['verification_error'],report['uncited_answer'],report['unfinished_run']
     problems = report['status'] != 'completed'
+    comment_keys = extract_comment_keys(answer)
+    comment_part = (
+        f" comments={len(comment_keys)} comments_unread={len(comments_unread)}"
+        if comment_keys
+        else ""
+    )
     summary = (
         f"# integrity: keys={len(keys)} missing={len(missing_keys)} "
         f"quotes={len(quotes)} unverified={len(unverified)} loops={len(loops)} "
-        f"unread={len(unread_keys)} incomplete={len(incomplete_keys)} status={report['status']}"
+        f"unread={len(unread_keys)} incomplete={len(incomplete_keys)}"
+        f"{comment_part} status={report['status']}"
     )
     print(summary, file=sys.stderr)
     if args.json:

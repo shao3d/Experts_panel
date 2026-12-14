@@ -25,6 +25,10 @@ if [[ "$SCOUT_AGENT" != expert-scout && "$SCOUT_AGENT" != znakhar ]]; then
   echo "Error: EXPERT_SCOUT_AGENT must be expert-scout or znakhar" >&2
   exit 2
 fi
+if [[ "$SCOUT_AGENT" == znakhar && "$SCOUT_ENGINE" == sol ]]; then
+  echo "Error: EXPERT_SCOUT_AGENT=znakhar is not supported with EXPERT_SCOUT_ENGINE=sol" >&2
+  exit 2
+fi
 
 if [[ "$SCOUT_ENGINE" != sol && "$SCOUT_ENGINE" != bunny && "$SCOUT_ENGINE" != glm ]]; then
   echo "Error: EXPERT_SCOUT_ENGINE must be sol, bunny or glm" >&2

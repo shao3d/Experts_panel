@@ -355,3 +355,33 @@ def test_post_level_comment_quote_stays_author_only(verifier):
     assert report["status"] == "partial"
     assert Q_COMMUNITY in report["quotes_unverified"]
     assert report["comment_quotes_unverified"] == []
+
+
+def test_comment_key_without_events_is_not_falsely_flagged_unread(verifier):
+    """Manual --answer checks without --events must mirror unread semantics."""
+    report = verifier.assess_answer(
+        "Смотри комментарий expert:1#c7.", events=None, lookup_unread=False
+    )
+    assert report["comment_keys_total"] == 1
+    assert report["comments_unread"] == []
+    assert report["keys_unread"] == []
+    assert report["status"] == "completed"
+
+
+def test_main_stderr_summary_reports_comment_counts_when_present(
+    verifier, tmp_path, monkeypatch, capsys
+):
+    ans = tmp_path / "answer.md"
+    ev = tmp_path / "events.jsonl"
+    ans.write_text("Смотри комментарий expert:1#c99.", encoding="utf-8")
+    ev.write_text(
+        json.dumps(_show_event("expert:1")) + "\n" + json.dumps(STOP) + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        "sys.argv", ["verify_citations.py", "--answer", str(ans), "--events", str(ev), "--json"]
+    )
+    rc = verifier.main()
+    captured = capsys.readouterr()
+    assert rc == 1
+    assert "comments=1 comments_unread=1" in captured.err

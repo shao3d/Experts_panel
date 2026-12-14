@@ -8,7 +8,6 @@ adding or moving an expert inside a group requires editing this map only.
 
 from __future__ import annotations
 
-
 AGENT_CONTEXT_EXPERT_GROUPS: dict[str, list[str]] = {
     "tech": [
         "ai_architect",

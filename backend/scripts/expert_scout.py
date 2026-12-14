@@ -148,6 +148,30 @@ def _expert_ids(
     return sorted(known), []
 
 
+def _resolve_ai_scope(conn: sqlite3.Connection) -> tuple[list[str], list[str]]:
+    """Resolve the 22 AI channels against expert_metadata -> (known, unknown)."""
+    from src.expert_groups import resolve_expert_scope
+
+    known = {row[0] for row in conn.execute("SELECT expert_id FROM expert_metadata")}
+    requested = resolve_expert_scope("ai")
+    return (
+        [expert_id for expert_id in requested if expert_id in known],
+        [expert_id for expert_id in requested if expert_id not in known],
+    )
+
+
+def _scope_data_as_of(conn: sqlite3.Connection, expert_ids: list[str]) -> str | None:
+    """Return newest post timestamp across expert_ids, or None."""
+    if not expert_ids:
+        return None
+    placeholders = ",".join("?" for _ in expert_ids)
+    row = conn.execute(
+        f"SELECT MAX(created_at) FROM posts WHERE expert_id IN ({placeholders})",  # noqa: S608
+        expert_ids,
+    ).fetchone()
+    return row[0] if row and row[0] else None
+
+
 def _cutoff_iso(recent_days: int | None) -> str | None:
     if not recent_days:
         return None
@@ -1053,20 +1077,8 @@ def cmd_search(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 2
-        from src.expert_groups import resolve_expert_scope
-
         with _connect(db_path) as conn:
-            known = {
-                row[0]
-                for row in conn.execute("SELECT expert_id FROM expert_metadata")
-            }
-            requested = resolve_expert_scope("ai")
-            expert_ids = [
-                expert_id for expert_id in requested if expert_id in known
-            ]
-            unknown_experts = [
-                expert_id for expert_id in requested if expert_id not in known
-            ]
+            expert_ids, unknown_experts = _resolve_ai_scope(conn)
             precomputed_vector: bytes | None = None
             embed_warning: str | None = None
             if not args.no_vector and expert_ids:
@@ -1086,15 +1098,7 @@ def cmd_search(args: argparse.Namespace) -> int:
                 precomputed_vector=precomputed_vector,
                 embed_warning=embed_warning,
             )
-            data_as_of: str | None = None
-            if expert_ids:
-                placeholders = ",".join("?" for _ in expert_ids)
-                row = conn.execute(
-                    "SELECT MAX(created_at) FROM posts "
-                    f"WHERE expert_id IN ({placeholders})",
-                    expert_ids,
-                ).fetchone()
-                data_as_of = row[0] if row else None
+            data_as_of = _scope_data_as_of(conn, expert_ids)
 
         warnings = list(section["warnings"])
         if unknown_experts:
@@ -1262,17 +1266,7 @@ def cmd_comment_search(args: argparse.Namespace) -> int:
             if scope == "default":
                 expert_ids, unknown_experts = _expert_ids(conn, None, "visual")
             elif scope == "ai":
-                from src.expert_groups import resolve_expert_scope
-
-                requested = resolve_expert_scope("ai")
-                known = {
-                    row[0]
-                    for row in conn.execute("SELECT expert_id FROM expert_metadata")
-                }
-                expert_ids = [expert_id for expert_id in requested if expert_id in known]
-                unknown_experts = [
-                    expert_id for expert_id in requested if expert_id not in known
-                ]
+                expert_ids, unknown_experts = _resolve_ai_scope(conn)
             else:
                 expert_ids, unknown_experts = _expert_ids(
                     conn, getattr(args, "experts", None), getattr(args, "group", None)
@@ -1473,15 +1467,9 @@ def _matrix_corpus_data_as_of(
     try:
         db_path = _resolve_db_path(backend_dir, raw_db)
         with _connect(db_path) as conn:
-            placeholders = ",".join("?" for _ in expert_ids)
-            row = conn.execute(
-                "SELECT MAX(created_at) FROM posts "
-                f"WHERE expert_id IN ({placeholders})",
-                expert_ids,
-            ).fetchone()
+            return _scope_data_as_of(conn, expert_ids)
     except (sqlite3.Error, OSError, RuntimeError):
         return None
-    return row[0] if row and row[0] else None
 
 
 def _load_matrix(backend_dir: Path) -> dict[str, Any] | None:

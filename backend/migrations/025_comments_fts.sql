@@ -10,7 +10,7 @@
 --     return comments whose metadata (not text) contains those tokens.
 --   - content mirrors comments.comment_text only.
 --   - created_at is the comment date, not the parent post date.
--- Date: 2026-11-30
+-- Date: 2026-12-14
 -- Idempotent: table creation and trigger creation are guarded; the operator
 --             script (scripts/maintenance/migrate_comments_fts.py) drops and
 --             rebuilds atomically on --apply / --rebuild.
