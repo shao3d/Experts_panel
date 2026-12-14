@@ -3,48 +3,9 @@ import path from "node:path"
 import { promisify } from "node:util"
 import { Plugin } from "@opencode/plugin"
 
+import { assertAllowedAgent, buildScoutArgv } from "../lib/expert-scout-args.mjs"
+
 const execFileAsync = promisify(execFile)
-
-const SCOUT_AGENT = "expert-scout"
-
-interface ScoutArgs {
-  command:
-    | "experts"
-    | "videos"
-    | "lessons"
-    | "search"
-    | "comment_search"
-    | "lesson_search"
-    | "digest"
-    | "show"
-    | "matrix_map"
-  query?: string
-  experts?: string
-  group?: string
-  scope?: "default" | "ai"
-  domain?: string
-  author?: string
-  cell?: string
-  recent_days?: number
-  limit?: number
-  diversity?: boolean
-  freshness?: "tool" | "craft" | "any"
-  no_vector?: boolean
-  json?: boolean
-  source_keys?: string[]
-  video_id?: string
-  cursor?: number
-  content_offset?: number
-  max_chars?: number
-  window?: number
-  page?: number
-  expand?: number
-  comments_limit?: number
-  min_comment_chars?: number
-  comment_ids?: number[]
-  min_chars?: number
-  author_only?: boolean
-}
 
 // Registers the read-only `scout` tool for the Expert Scout contour (OpenCode 2
 // plugin API). The helper is spawned with an argv array (no shell), so quotes
@@ -227,126 +188,10 @@ export default Plugin.define({
           additionalProperties: false,
         },
         async execute(rawArgs, context) {
-          if (context.agent !== SCOUT_AGENT) {
-            throw new Error("scout tool is only available to the expert-scout agent")
-          }
-          const args = rawArgs as ScoutArgs
+          assertAllowedAgent(context.agent)
           const python = path.join(directory, "backend/.venv/bin/python")
           const helper = path.join(directory, "backend/scripts/expert_scout.py")
-          const argv: string[] = [helper, args.command]
-          const scopeSelectors = [args.experts, args.group, args.scope].filter(Boolean).length
-          if (scopeSelectors > 1) throw new Error("experts, group, and scope are mutually exclusive")
-          if (args.scope && !["search", "matrix_map", "comment_search"].includes(args.command))
-            throw new Error("scope is supported only by search, comment_search, and matrix_map")
-          if (args.command === "comment_search") {
-            const forbidden: string[] = []
-            if (args.author !== undefined) forbidden.push("author")
-            if (args.cell !== undefined) forbidden.push("cell")
-            if (args.video_id !== undefined) forbidden.push("video_id")
-            if (args.domain !== undefined) forbidden.push("domain")
-            if (args.min_comment_chars !== undefined) forbidden.push("min_comment_chars")
-            if (args.comment_ids !== undefined) forbidden.push("comment_ids")
-            if (forbidden.length > 0)
-              throw new Error(`comment_search does not support ${forbidden.join(", ")}`)
-          }
-          if (args.command === "matrix_map") {
-            if (args.experts || args.group)
-              throw new Error("matrix_map supports only scope=ai; experts and group are not allowed")
-            if (args.scope && args.scope !== "ai")
-              throw new Error("matrix_map supports only scope=ai")
-          }
-          if (args.domain && args.command !== "matrix_map")
-            throw new Error("domain is supported only by matrix_map")
-          if (args.video_id && !["videos", "digest"].includes(args.command))
-            throw new Error("video_id is supported by videos and digest")
-          if ((args.author || args.cell) && !["videos", "digest", "search"].includes(args.command))
-            throw new Error("author and cell are supported by search, videos, and digest")
-          if ((args.author || args.cell) && (args.scope || args.group || (args.experts && args.experts !== "video_hub")))
-            throw new Error("author and cell apply only to video_hub (use experts='video_hub' or omit experts/group/scope for search)")
-          if (args.command === "digest" && (args.video_id || args.author || args.cell) && args.experts !== "video_hub")
-            throw new Error("digest with video_id/author/cell requires experts='video_hub'")
-          if (args.command !== "show") {
-            if (args.min_comment_chars !== undefined)
-              throw new Error("min_comment_chars is supported only by show")
-            if (args.comment_ids !== undefined)
-              throw new Error("comment_ids is supported only by show")
-          }
-          if (args.command !== "comment_search") {
-            if (args.min_chars !== undefined)
-              throw new Error("min_chars is supported only by comment_search")
-            if (args.author_only !== undefined)
-              throw new Error("author_only is supported only by comment_search")
-          }
-          if (
-            args.command === "search" ||
-            args.command === "comment_search" ||
-            args.command === "lesson_search"
-          ) {
-            if (!args.query || !args.query.trim()) {
-              throw new Error(`${args.command} requires a non-empty query`)
-            }
-            argv.push(args.query)
-            if (args.command === "lesson_search") {
-              if (args.limit) argv.push("--limit", String(args.limit))
-              if (args.cursor !== undefined) argv.push("--cursor", String(args.cursor))
-            } else if (args.command === "comment_search") {
-              if (args.experts) argv.push("--experts", args.experts)
-              if (args.group) argv.push("--group", args.group)
-              if (args.scope) argv.push("--scope", args.scope)
-              if (args.recent_days) argv.push("--recent-days", String(args.recent_days))
-              if (args.limit) argv.push("--limit", String(args.limit))
-              if (args.cursor !== undefined) argv.push("--cursor", String(args.cursor))
-              if (args.min_chars !== undefined) argv.push("--min-chars", String(args.min_chars))
-              if (args.author_only) argv.push("--author-only")
-            } else {
-              if (args.experts) argv.push("--experts", args.experts)
-              if (args.group) argv.push("--group", args.group)
-              if (args.scope) argv.push("--scope", args.scope)
-              if (args.author) argv.push("--author", args.author)
-              if (args.cell) argv.push("--cell", args.cell)
-              if (args.recent_days) argv.push("--recent-days", String(args.recent_days))
-              if (args.limit) argv.push("--limit", String(args.limit))
-              if (args.no_vector) argv.push("--no-vector")
-              if (args.diversity) argv.push("--diversity")
-              if (args.freshness) argv.push("--freshness", String(args.freshness))
-              if (args.cursor !== undefined) argv.push("--cursor", String(args.cursor))
-            }
-          } else if (args.command === "matrix_map") {
-            if (args.scope) argv.push("--scope", args.scope)
-            if (args.domain) argv.push("--domain", args.domain)
-          } else if (args.command === "digest") {
-            if (!args.experts && !args.group) {
-              throw new Error("command=digest requires --experts or --group scope")
-            }
-            if (args.experts) argv.push("--experts", args.experts)
-            if (args.group) argv.push("--group", args.group)
-            if (args.recent_days) argv.push("--recent-days", String(args.recent_days))
-            if (args.window) argv.push("--window", String(args.window))
-            if (args.page !== undefined) argv.push("--page", String(args.page))
-            if (args.cursor !== undefined) argv.push("--cursor", String(args.cursor))
-            if (args.video_id) argv.push("--video-id", args.video_id)
-            if (args.author) argv.push("--author", args.author)
-            if (args.cell) argv.push("--cell", args.cell)
-          } else if (args.command === "videos") {
-            if (args.video_id) argv.push("--video-id", args.video_id)
-            if (args.author) argv.push("--author", args.author)
-            if (args.cell) argv.push("--cell", args.cell)
-            if (args.cursor !== undefined) argv.push("--cursor", String(args.cursor))
-          } else if (args.command === "show") {
-            if (!args.source_keys || args.source_keys.length === 0) {
-              throw new Error("command=show requires at least one source_key (expert:123)")
-            }
-            argv.push(...args.source_keys)
-            if (args.comments_limit !== undefined) argv.push("--comments-limit", String(args.comments_limit))
-            if (args.min_comment_chars !== undefined)
-              argv.push("--min-comment-chars", String(args.min_comment_chars))
-            if (args.comment_ids && args.comment_ids.length > 0)
-              argv.push("--comment-ids", args.comment_ids.join(","))
-            if (args.expand) argv.push("--expand", String(args.expand))
-            if (args.content_offset !== undefined) argv.push("--content-offset", String(args.content_offset))
-            if (args.max_chars !== undefined) argv.push("--max-chars", String(args.max_chars))
-          }
-          if (args.json !== false) argv.push("--json")
+          const argv = buildScoutArgv(helper, rawArgs as Record<string, unknown>)
           try {
             const { stdout } = await execFileAsync(python, argv, {
               cwd: directory,

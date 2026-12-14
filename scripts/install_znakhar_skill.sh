@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Install the Znakhar skill for Codex, Antigravity/Agents (~/.agents/skills), and opencode.
+#
+# Usage:
+#   scripts/install_znakhar_skill.sh            # install skills only
+#   scripts/install_znakhar_skill.sh --with-shim # + Mac shim (~/.local/bin/znakhar)
+#
+# The shim is intended for a Mac that reaches the aspire VM by SSH; skip it on the VM.
+set -euo pipefail
+
+ROOT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+SKILL_SRC="$ROOT_DIR/.codex/skills/znakhar"
+CODEX_HOME="${CODEX_HOME:-$HOME/.codex}"
+AGENTS_SKILLS_DIR="${AGENTS_SKILLS_DIR:-$HOME/.agents/skills}"
+OPENCODE_SKILLS_DIR="${OPENCODE_SKILLS_DIR:-$HOME/.config/opencode/skills}"
+INSTALL_SHIM=0
+
+if [[ "${1:-}" == "--with-shim" ]]; then
+  INSTALL_SHIM=1
+fi
+
+for required in "$SKILL_SRC/SKILL.md" "$SKILL_SRC/agents/openai.yaml"; do
+  if [[ ! -f "$required" ]]; then
+    echo "Error: missing $required" >&2
+    exit 1
+  fi
+done
+
+mkdir -p "$CODEX_HOME/skills/znakhar/agents"
+cp "$SKILL_SRC/SKILL.md" "$CODEX_HOME/skills/znakhar/SKILL.md"
+cp "$SKILL_SRC/agents/openai.yaml" "$CODEX_HOME/skills/znakhar/agents/openai.yaml"
+printf 'Installed Codex skill: %s\n' "$CODEX_HOME/skills/znakhar"
+
+mkdir -p "$AGENTS_SKILLS_DIR/znakhar/agents"
+cp "$SKILL_SRC/SKILL.md" "$AGENTS_SKILLS_DIR/znakhar/SKILL.md"
+cp "$SKILL_SRC/agents/openai.yaml" "$AGENTS_SKILLS_DIR/znakhar/agents/openai.yaml"
+printf 'Installed Agents/Antigravity skill: %s\n' "$AGENTS_SKILLS_DIR/znakhar"
+
+mkdir -p "$OPENCODE_SKILLS_DIR/znakhar"
+cp "$SKILL_SRC/SKILL.md" "$OPENCODE_SKILLS_DIR/znakhar/SKILL.md"
+printf 'Installed opencode skill: %s\n' "$OPENCODE_SKILLS_DIR/znakhar"
+
+if [[ "$INSTALL_SHIM" == "1" ]]; then
+  BIN_DIR="${ZNAKHAR_BIN_DIR:-$HOME/.local/bin}"
+  mkdir -p "$BIN_DIR"
+  cat > "$BIN_DIR/znakhar" <<'SHIM'
+#!/usr/bin/env bash
+# Znakhar bridge (Mac): sends the question to the aspire VM-side AI-corpus agent.
+set -euo pipefail
+
+if [[ $# -lt 1 || -z "${1// }" ]]; then
+  echo "usage: znakhar \"<question>\"" >&2
+  exit 2
+fi
+
+REMOTE="${ZNAKHAR_REMOTE:-aspire}"
+REMOTE_BIN="${ZNAKHAR_REMOTE_BIN:-/usr/local/bin/znakhar}"
+TIMEOUT="${ZNAKHAR_TIMEOUT:-900}"
+case "$TIMEOUT" in
+  ''|*[!0-9]*) TIMEOUT=900 ;;
+esac
+
+Q=$(printf '%s' "$*" | base64 | tr -d '\n')
+
+exec ssh -n -o BatchMode=yes -o ConnectTimeout=10 \
+  -o ServerAliveInterval=30 -o ServerAliveCountMax=10 \
+  "$REMOTE" \
+  "EXPERT_SCOUT_TIMEOUT='$TIMEOUT' '$REMOTE_BIN' \"\$(printf '%s' '$Q' | base64 -d)\""
+SHIM
+  chmod 755 "$BIN_DIR/znakhar"
+  printf 'Installed command: %s/znakhar\n' "$BIN_DIR"
+fi
+
+printf '%s\n' 'Znakhar is read-only and runs on aspire; no token or secret is created, copied, or printed.'

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Znakhar"
+  short_description: "Research 22 AI/tech Telegram experts"
+  default_prompt: "Use $znakhar to research my question across the 22 AI/tech_business Telegram experts; keep any explicitly requested narrower expert or group and do not add visual channels, VideoHub, or owner lessons by default."

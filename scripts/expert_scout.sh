@@ -14,10 +14,15 @@ CODEX_BIN="${CODEX_BIN:-$(command -v codex || true)}"
 PYTHON_BIN="$REPO_DIR/backend/.venv/bin/python"
 TIMEOUT_SECONDS="${EXPERT_SCOUT_TIMEOUT:-900}"
 AUTO_REPAIR="${EXPERT_SCOUT_AUTO_REPAIR:-1}"
-RUNS_DIR="$REPO_DIR/output/scout_runs"
+SCOUT_AGENT="${EXPERT_SCOUT_AGENT:-expert-scout}"
+RUNS_DIR="${EXPERT_SCOUT_RUNS_DIR:-$REPO_DIR/output/scout_runs}"
 
 if [[ $# -lt 1 || -z "${1// }" ]]; then
   echo "usage: expert_scout.sh \"<question>\"" >&2
+  exit 2
+fi
+if [[ "$SCOUT_AGENT" != expert-scout && "$SCOUT_AGENT" != znakhar ]]; then
+  echo "Error: EXPERT_SCOUT_AGENT must be expert-scout or znakhar" >&2
   exit 2
 fi
 
@@ -51,9 +56,9 @@ if [[ "$SCOUT_ENGINE" == sol ]]; then
   export CODEX_BIN
   ENGINE_COMMAND=("$PYTHON_BIN" "$REPO_DIR/scripts/expert_scout_codex.py")
 elif [[ "$SCOUT_ENGINE" == glm ]]; then
-  ENGINE_COMMAND=("$OPENCODE_BIN" run --agent expert-scout --model "$SCOUT_MODEL" --format json)
+  ENGINE_COMMAND=("$OPENCODE_BIN" run --agent "$SCOUT_AGENT" --model "$SCOUT_MODEL" --format json)
 else
-  ENGINE_COMMAND=("$OPENCODE_BIN" run --agent expert-scout --variant max --format json)
+  ENGINE_COMMAND=("$OPENCODE_BIN" run --agent "$SCOUT_AGENT" --variant max --format json)
 fi
 if [[ "${SCOUT_WEB_PROGRESS:-0}" == 1 ]]; then
   ENGINE_COMMAND=("$PYTHON_BIN" "$REPO_DIR/scripts/scout_web_progress.py" "${ENGINE_COMMAND[@]}" --)
@@ -148,9 +153,9 @@ PYEOF
     cp "$RUN_DIR/integrity.json" "$RUN_DIR/integrity_pass1.json"
     REPAIR_PROMPT="$(cat "$RUN_DIR/repair_prompt.txt")"
     if [[ "$SCOUT_ENGINE" == glm ]]; then
-      REPAIR_COMMAND=("$OPENCODE_BIN" run --session "$SESSION_ID" --agent expert-scout --model "$SCOUT_MODEL" --format json)
+      REPAIR_COMMAND=("$OPENCODE_BIN" run --session "$SESSION_ID" --agent "$SCOUT_AGENT" --model "$SCOUT_MODEL" --format json)
     else
-      REPAIR_COMMAND=("$OPENCODE_BIN" run --session "$SESSION_ID" --agent expert-scout --variant max --format json)
+      REPAIR_COMMAND=("$OPENCODE_BIN" run --session "$SESSION_ID" --agent "$SCOUT_AGENT" --variant max --format json)
     fi
     if [[ "${SCOUT_WEB_PROGRESS:-0}" == 1 ]]; then
       echo 'SCOUT_PROGRESS "Исправляю ссылки и цитаты…"' >&2
@@ -238,6 +243,7 @@ INTEGRITY_SUMMARY="$(tail -n 1 "$RUN_DIR/integrity.log" 2>/dev/null || true)"
 
 {
   printf 'question: %s\n' "$*"
+  printf 'agent: %s\n' "$SCOUT_AGENT"
   printf 'started_epoch: %s\n' "$START_EPOCH"
   printf 'duration_seconds: %s\n' "$DURATION"
   printf 'engine_exit: %s\n' "$ENGINE_EXIT"
@@ -262,7 +268,7 @@ REPAIR_NOTE=""
 if [[ "$REPAIR_STATUS" != "none" ]]; then
   REPAIR_NOTE=", repair=${REPAIR_STATUS}"
 fi
-echo "# scout-run: ${DURATION}s, engine=${SCOUT_ENGINE}, exit=${ENGINE_EXIT}, tool_calls=${TOOL_CALLS}, integrity_exit=${INTEGRITY_EXIT}, status=${STATUS}${REPAIR_NOTE} ${INTEGRITY_SUMMARY}, artifacts=${RUN_DIR}" >&2
+echo "# scout-run: ${DURATION}s, agent=${SCOUT_AGENT}, engine=${SCOUT_ENGINE}, exit=${ENGINE_EXIT}, tool_calls=${TOOL_CALLS}, integrity_exit=${INTEGRITY_EXIT}, status=${STATUS}${REPAIR_NOTE} ${INTEGRITY_SUMMARY}, artifacts=${RUN_DIR}" >&2
 
 if [[ -s "$RUN_DIR/answer.md" ]]; then
   if [[ "$ENGINE_EXIT" -ne 0 ]]; then
