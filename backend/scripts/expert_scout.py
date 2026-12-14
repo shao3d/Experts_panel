@@ -68,6 +68,9 @@ MAX_DIGEST_TEXT = 400
 MAX_DIGEST_CHARS = 12000
 MAX_SHOW_CHARS = 8000
 MAX_SHOW_KEYS = 3
+# OpenCode 2 truncates tool stdout past ~35 KB (breaking JSON parsing in both
+# the model and scout_evidence.py). Keep JSON responses safely under 28 KB.
+MAX_TOOL_JSON_BYTES = 28000
 # The Knowledge Matrix is a navigation aid, never evidence: it only points at
 # cells and experts, which the scout must still read with `show` before citing.
 MATRIX_NAVIGATION_MAX_BYTES = 6144
@@ -1289,7 +1292,7 @@ def cmd_comment_search(args: argparse.Namespace) -> int:
         )
 
     if args.json:
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        print(_fit_comment_search_json_budget(payload, cursor))
     else:
         warnings = payload["warnings"]
         if warnings:
@@ -1445,6 +1448,87 @@ def _comment_search_payload(
         }
     )
     return base
+
+
+def _fit_comment_search_json_budget(
+    payload: dict[str, Any], cursor: int, max_bytes: int = MAX_TOOL_JSON_BYTES
+) -> str:
+    """Serialize comment_search JSON within OpenCode's tool-output byte cap."""
+    encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    results = payload.get("results") or []
+    while len(results) > 1 and len(encoded.encode("utf-8")) > max_bytes:
+        results.pop()
+        payload["next_cursor"] = cursor + len(results)
+        encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    return encoded
+
+
+def _fit_show_json_budget(
+    payload: list[dict[str, Any]],
+    requested_comment_ids: set[int],
+    max_bytes: int = MAX_TOOL_JSON_BYTES,
+) -> str:
+    """Serialize show JSON within OpenCode's tool-output byte cap.
+
+    Never drops posts or explicitly requested comment_ids, and never emits
+    truncated JSON: trims excess community comments first (updating counters
+    honestly), then excess author comments, then shrinks the longest post
+    content while updating next_content_offset so the agent can continue.
+    """
+    encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    while len(encoded.encode("utf-8")) > max_bytes:
+        trimmed = False
+        for role, warning in (
+            ("community", "community_comments_budget_trimmed"),
+            ("author", "author_comments_budget_trimmed"),
+        ):
+            best_item = None
+            best_idx = -1
+            best_count = 0
+            for item in payload:
+                if "error" in item:
+                    continue
+                comments = item.get("comments") or []
+                removable = [
+                    idx
+                    for idx, c in enumerate(comments)
+                    if c.get("evidence_role") == role
+                    and c.get("comment_id") not in requested_comment_ids
+                ]
+                if len(removable) > best_count:
+                    best_count = len(removable)
+                    best_item = item
+                    best_idx = removable[-1]
+            if best_item is not None and best_idx >= 0:
+                best_item["comments"].pop(best_idx)
+                if role == "community" and "community_returned" in best_item:
+                    best_item["community_returned"] = max(
+                        0, best_item["community_returned"] - 1
+                    )
+                    best_item["community_omitted"] = max(
+                        0, best_item.get("community_total", 0) - best_item["community_returned"]
+                    )
+                warnings = best_item.setdefault("warnings", [])
+                if warning not in warnings:
+                    warnings.append(warning)
+                trimmed = True
+                break
+        if not trimmed:
+            candidates = [
+                item
+                for item in payload
+                if "error" not in item and len(item.get("content") or "") > 500
+            ]
+            if not candidates:
+                break
+            longest = max(candidates, key=lambda item: len(item["content"]))
+            longest["content"] = longest["content"][:-500]
+            end = longest.get("content_offset", 0) + len(longest["content"])
+            longest["content_end"] = end
+            longest["truncated"] = end < longest.get("content_chars", end)
+            longest["next_content_offset"] = end if longest["truncated"] else None
+        encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    return encoded
 
 
 def _matrix_path(backend_dir: Path) -> Path:
@@ -2151,7 +2235,7 @@ def cmd_show(args: argparse.Namespace) -> int:
                     truncated=end < total, next_content_offset=end if end < total else None)
 
     if args.json:
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        print(_fit_show_json_budget(payload, set(requested_comment_ids)))
     else:
         for item in payload:
             if "error" in item:

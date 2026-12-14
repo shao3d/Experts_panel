@@ -1563,3 +1563,52 @@ def test_comment_search_parser_contract(scout):
     with pytest.raises(SystemExit):
         parser.parse_args(["comment_search", "q", "--scope", "ai", "--experts", "refat"])
 
+
+def test_fit_show_json_budget_trims_community_first_and_keeps_requested_ids(scout):
+    payload = [
+        {
+            "source_key": "llm_under_hood:1004",
+            "content": "A" * 800,
+            "content_offset": 0,
+            "content_chars": 800,
+            "content_end": 800,
+            "truncated": False,
+            "next_content_offset": None,
+            "community_total": 3,
+            "community_returned": 3,
+            "community_omitted": 0,
+            "comments": [
+                {"comment_id": 1, "text": "author reply " + "x" * 300, "is_author": True, "evidence_role": "author"},
+                {"comment_id": 2, "text": "requested community " + "y" * 300, "is_author": False, "evidence_role": "community"},
+                {"comment_id": 3, "text": "excess community 1 " + "z" * 400, "is_author": False, "evidence_role": "community"},
+                {"comment_id": 4, "text": "excess community 2 " + "w" * 400, "is_author": False, "evidence_role": "community"},
+            ],
+        }
+    ]
+    encoded = scout._fit_show_json_budget(payload, requested_comment_ids={2}, max_bytes=1900)
+    assert len(encoded.encode("utf-8")) <= 1900
+    parsed = json.loads(encoded)[0]
+    ids = [c["comment_id"] for c in parsed["comments"]]
+    assert 1 in ids and 2 in ids
+    assert 4 not in ids
+    assert parsed["community_returned"] == sum(1 for c in parsed["comments"] if c["evidence_role"] == "community")
+    assert parsed["community_omitted"] == parsed["community_total"] - parsed["community_returned"]
+    assert "community_comments_budget_trimmed" in parsed.get("warnings", [])
+
+
+def test_fit_comment_search_json_budget_updates_next_cursor(scout):
+    payload = {
+        "status": "completed",
+        "query": "q",
+        "warnings": [],
+        "candidate_pool_size": 10,
+        "next_cursor": None,
+        "results": [{"comment_id": i, "snippet": "s" * 400} for i in range(10)],
+    }
+    encoded = scout._fit_comment_search_json_budget(payload, cursor=5, max_bytes=1500)
+    assert len(encoded.encode("utf-8")) <= 1500
+    parsed = json.loads(encoded)
+    assert 1 <= len(parsed["results"]) < 10
+    assert parsed["next_cursor"] == 5 + len(parsed["results"])
+
+
