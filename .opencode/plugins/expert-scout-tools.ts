@@ -12,7 +12,7 @@ interface ScoutArgs {
   query?: string
   experts?: string
   group?: string
-  scope?: "default"
+  scope?: "default" | "ai"
   author?: string
   cell?: string
   recent_days?: number
@@ -75,9 +75,9 @@ export default Plugin.define({
             },
             scope: {
               type: "string",
-              enum: ["default"],
+              enum: ["default", "ai"],
               description:
-                "search only: scope=default searches visual + video_hub + owner lessons (with full lessons TOC) in one call using a single embedding; mutually exclusive with experts and group",
+                "search only: scope=default searches visual + video_hub + owner lessons (with full lessons TOC) in one call using a single embedding; scope=ai searches all 22 tech/tech_business AI experts in one call using a single embedding (no visual, video_hub, or lessons); mutually exclusive with experts, group, author, and cell",
             },
             author: {
               type: "string",

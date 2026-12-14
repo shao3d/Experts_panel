@@ -968,6 +968,108 @@ def cmd_search(args: argparse.Namespace) -> int:
                 print(f"- {item['source_key']} [{item['created_at']}] ({item['project']}) {item['title']}")
         return 0
 
+    if scope == "ai":
+        if author_filter or cell_filter:
+            print(
+                "error: --author and --cell cannot be combined with --scope ai; "
+                "use --experts video_hub",
+                file=sys.stderr,
+            )
+            return 2
+        from src.expert_groups import resolve_expert_scope
+
+        with _connect(db_path) as conn:
+            known = {
+                row[0]
+                for row in conn.execute("SELECT expert_id FROM expert_metadata")
+            }
+            requested = resolve_expert_scope("ai")
+            expert_ids = [
+                expert_id for expert_id in requested if expert_id in known
+            ]
+            unknown_experts = [
+                expert_id for expert_id in requested if expert_id not in known
+            ]
+            precomputed_vector: bytes | None = None
+            embed_warning: str | None = None
+            if not args.no_vector and expert_ids:
+                precomputed_vector, embed_warning = _embed_query(args.query)
+            section = _run_scoped_search(
+                conn,
+                query=args.query,
+                expert_ids=expert_ids,
+                cutoff=cutoff,
+                now=now,
+                freshness=args.freshness,
+                limit=limit,
+                offset=offset,
+                no_vector=args.no_vector,
+                diversity=diversity,
+                rrf_k=config.HYBRID_RRF_K,
+                precomputed_vector=precomputed_vector,
+                embed_warning=embed_warning,
+            )
+            data_as_of: str | None = None
+            if expert_ids:
+                placeholders = ",".join("?" for _ in expert_ids)
+                row = conn.execute(
+                    "SELECT MAX(created_at) FROM posts "
+                    f"WHERE expert_id IN ({placeholders})",
+                    expert_ids,
+                ).fetchone()
+                data_as_of = row[0] if row else None
+
+        warnings = list(section["warnings"])
+        if unknown_experts:
+            warnings.insert(0, f"unknown_experts: {','.join(unknown_experts)}")
+        results = section["results"]
+        stats = section["retrieval_stats"]
+        pool_size = section["candidate_pool_size"]
+        next_cursor = section["next_cursor"]
+        degraded = any(w != "vector_skipped_by_flag" for w in warnings)
+
+        if args.json:
+            print(
+                json.dumps(
+                    {
+                        "status": "partial" if degraded else "completed",
+                        "scope": "ai",
+                        "query": args.query,
+                        "expert_count": len(expert_ids),
+                        "data_as_of": data_as_of,
+                        "warnings": warnings,
+                        "retrieval_stats": stats,
+                        "candidate_pool_size": pool_size,
+                        "next_cursor": next_cursor,
+                        "results": _compact_search_cards(results),
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            )
+        else:
+            print(
+                f"# scope=ai data_as_of={data_as_of} "
+                f"expert_count={len(expert_ids)}"
+            )
+            if warnings:
+                print(f"# warnings: {'; '.join(warnings)}")
+            print(
+                f"# legs: fts={stats['fts_ranked']} vec={stats['vector_ranked']} "
+                f"overlap={stats['overlap']} jaccard={stats['jaccard']}"
+            )
+            print(
+                f"# candidates={pool_size} offset={offset} "
+                f"next_cursor={next_cursor}"
+            )
+            for item in results:
+                print(
+                    f"- {item['source_key']} [{item['created_at']}] "
+                    f"({'+'.join(item['found_by'])}, {item['chars']} chars)\n"
+                    f"  {item['snippet']}"
+                )
+        return 0
+
     with _connect(db_path) as conn:
         if (author_filter or cell_filter) and not args.experts and not args.group:
             args_experts = "video_hub"
@@ -1393,8 +1495,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     selection.add_argument(
         "--scope",
-        choices=["default"],
-        help="Unified default search across visual + video_hub + owner lessons (with lessons TOC) in one call",
+        choices=["default", "ai"],
+        help=(
+            "Unified search scope: default = visual + video_hub + owner lessons "
+            "(with lessons TOC); ai = all 22 tech/tech_business AI experts"
+        ),
     )
     search.add_argument("--author", default=None, help="VideoHub filter: original author substring (case-insensitive)")
     search.add_argument("--cell", default=None, help="VideoHub filter: matrix_cells substring (e.g. emotion_and_voice_consistency)")

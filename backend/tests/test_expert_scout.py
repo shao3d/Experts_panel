@@ -305,6 +305,79 @@ def test_expert_groups_shared_module_is_canonical():
     assert groups_for_expert("mkarpov") == []
 
 
+def test_expert_groups_are_disjoint_11_11_5():
+    from src.expert_groups import (
+        AGENT_CONTEXT_EXPERT_GROUPS,
+        groups_for_expert,
+        resolve_expert_group,
+        resolve_expert_scope,
+    )
+
+    # Exactly three base groups: a synthetic "ai" key would break the
+    # agent_context_endpoint group lookup and groups_for_expert().
+    assert list(AGENT_CONTEXT_EXPERT_GROUPS) == ["tech", "tech_business", "visual"]
+    assert {name: len(ids) for name, ids in AGENT_CONTEXT_EXPERT_GROUPS.items()} == {
+        "tech": 11,
+        "tech_business": 11,
+        "visual": 5,
+    }
+
+    all_ids = [
+        expert_id
+        for expert_ids in AGENT_CONTEXT_EXPERT_GROUPS.values()
+        for expert_id in expert_ids
+    ]
+    assert len(all_ids) == len(set(all_ids)) == 27
+    assert all(len(groups_for_expert(expert_id)) == 1 for expert_id in all_ids)
+    assert groups_for_expert("refat") == ["tech_business"]
+    assert groups_for_expert("mkarpov") == []
+
+    ai_ids = resolve_expert_scope("ai")
+    assert len(ai_ids) == 22
+    assert len(set(ai_ids)) == 22
+    assert ai_ids == [
+        *resolve_expert_group("tech"),
+        *resolve_expert_group("tech_business"),
+    ]
+    assert set(ai_ids).isdisjoint(AGENT_CONTEXT_EXPERT_GROUPS["visual"])
+    assert "video_hub" not in ai_ids
+
+    with pytest.raises(KeyError):
+        resolve_expert_scope("bogus")
+
+
+def test_expert_metadata_rows_belong_to_exactly_one_base_group():
+    from src.expert_groups import AGENT_CONTEXT_EXPERT_GROUPS, groups_for_expert
+
+    db_path = BACKEND_DIR / "data" / "experts.db"
+    if not db_path.exists():
+        pytest.skip("dev corpus is not available")
+
+    uri = f"file:{db_path}?mode=ro"
+    conn = sqlite3.connect(uri, uri=True)
+    try:
+        conn.execute("PRAGMA query_only=ON")
+        expert_ids = [
+            row[0] for row in conn.execute("SELECT expert_id FROM expert_metadata")
+        ]
+    finally:
+        conn.close()
+
+    all_grouped = {
+        expert_id
+        for expert_ids in AGENT_CONTEXT_EXPERT_GROUPS.values()
+        for expert_id in expert_ids
+    }
+    for expert_id in expert_ids:
+        if expert_id == "video_hub":
+            assert expert_id not in all_grouped
+            continue
+        assert len(groups_for_expert(expert_id)) == 1, (
+            f"{expert_id} must belong to exactly one base group, "
+            f"got {groups_for_expert(expert_id)}"
+        )
+
+
 def test_filter_keeps_only_text_after_last_tool(capsys, monkeypatch):
     filter_module = _load_module("expert_scout_filter_under_test", FILTER_PATH)
     events = "\n".join(
@@ -784,3 +857,166 @@ def test_default_scope_search_uses_single_embedding_and_returns_three_sections(s
     assert [r["source_key"] for r in payload["visual"]["results"]] == ["acidcrunch:2062"]
     assert [r["source_key"] for r in payload["video_hub"]["results"]] == ["video_hub:825056013"]
     assert payload["lessons"]["toc"][0]["source_key"] == "lesson:1"
+
+
+def test_search_scope_parser_accepts_default_and_ai(scout):
+    parser = scout.build_parser()
+    assert parser.parse_args(["search", "q", "--scope", "default"]).scope == "default"
+    assert parser.parse_args(["search", "q", "--scope", "ai"]).scope == "ai"
+    with pytest.raises(SystemExit):
+        parser.parse_args(["search", "q", "--scope", "bogus"])
+
+
+@pytest.fixture()
+def ai_corpus(scout):
+    """In-memory corpus with the 22 AI experts plus visual/video_hub decoys."""
+    from src.expert_groups import AGENT_CONTEXT_EXPERT_GROUPS, resolve_expert_scope
+
+    ai_experts = resolve_expert_scope("ai")
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE expert_metadata (expert_id TEXT)")
+    conn.executemany(
+        "INSERT INTO expert_metadata VALUES (?)",
+        [
+            (expert_id,)
+            for expert_id in [
+                *ai_experts,
+                *AGENT_CONTEXT_EXPERT_GROUPS["visual"],
+                "video_hub",
+            ]
+        ],
+    )
+    conn.execute(
+        """
+        CREATE TABLE posts (
+            post_id INTEGER PRIMARY KEY, expert_id TEXT,
+            telegram_message_id INTEGER, channel_username TEXT,
+            created_at TEXT, author_name TEXT, message_text TEXT,
+            media_metadata TEXT
+        )
+        """
+    )
+    conn.execute(
+        "INSERT INTO posts VALUES (1, 'refat', 101, 'nobilix',"
+        " '2026-05-01 12:00:00', 'Refat', 'AI agents in production', NULL)"
+    )
+    # Newer non-AI rows must not leak into data_as_of or results.
+    conn.execute(
+        "INSERT INTO posts VALUES (2, 'acidcrunch', 202, 'AcidCrunch',"
+        " '2026-12-31 00:00:00', 'Acid', 'visual post', NULL)"
+    )
+    conn.execute(
+        "INSERT INTO posts VALUES (3, 'video_hub', 303, NULL,"
+        " '2026-12-30 00:00:00', 'JOEY', 'video segment', NULL)"
+    )
+    conn.commit()
+    return conn, ai_experts
+
+
+def test_ai_scope_search_uses_exactly_22_ai_experts_and_one_embedding(
+    scout, ai_corpus, monkeypatch, capsys
+):
+    from src.expert_groups import AGENT_CONTEXT_EXPERT_GROUPS
+
+    conn, ai_experts = ai_corpus
+    _mock_corpus(scout, monkeypatch, conn)
+
+    embed_calls = []
+    monkeypatch.setattr(
+        scout, "_embed_query", lambda q: (embed_calls.append(q) or b"vec", None)
+    )
+    seen = {"fts": [], "vector": []}
+
+    def fake_fts(conn, query, expert_ids, cutoff, top_k, **kwargs):
+        seen["fts"].append(list(expert_ids))
+        return [(1, "ai snippet", -1.0, "2026-05-01 12:00:00")], None
+
+    def fake_vector(conn, query, expert_ids, cutoff, top_k, **kwargs):
+        seen["vector"].append(list(expert_ids))
+        assert kwargs.get("precomputed_vector") == b"vec"
+        return [], None
+
+    def fail_lessons(*args, **kwargs):
+        raise AssertionError("scope=ai must not search owner lessons")
+
+    monkeypatch.setattr(scout, "_fts_search", fake_fts)
+    monkeypatch.setattr(scout, "_vector_search", fake_vector)
+    monkeypatch.setattr(scout, "_search_lessons_section", fail_lessons)
+
+    args = scout.build_parser().parse_args(["search", "agents", "--scope", "ai", "--json"])
+    assert scout.cmd_search(args) == 0
+    payload = json.loads(capsys.readouterr().out)
+
+    assert embed_calls == ["agents"]  # exactly one embedding for all 22 experts
+    assert seen["fts"] == [ai_experts]
+    assert seen["vector"] == [ai_experts]
+    assert set(seen["fts"][0]) == set(ai_experts)
+    assert set(seen["fts"][0]).isdisjoint(AGENT_CONTEXT_EXPERT_GROUPS["visual"])
+    assert "video_hub" not in seen["fts"][0]
+
+    assert payload["scope"] == "ai"
+    assert payload["status"] == "completed"
+    assert payload["expert_count"] == 22
+    assert payload["data_as_of"] == "2026-05-01 12:00:00"
+    assert payload["warnings"] == []
+    assert payload["candidate_pool_size"] == 1
+    assert [item["source_key"] for item in payload["results"]] == ["refat:101"]
+    assert "lessons" not in payload
+
+    # Text output keeps the same flat contract.
+    args = scout.build_parser().parse_args(
+        ["search", "agents", "--scope", "ai", "--no-vector"]
+    )
+    assert scout.cmd_search(args) == 0
+    text = capsys.readouterr().out
+    assert "# scope=ai data_as_of=2026-05-01 12:00:00 expert_count=22" in text
+    assert "# candidates=1 offset=0 next_cursor=None" in text
+    assert "- refat:101" in text
+
+
+def test_ai_scope_search_warns_about_missing_experts(
+    scout, ai_corpus, monkeypatch, capsys
+):
+    conn, ai_experts = ai_corpus
+    missing = ai_experts[-1]
+    conn.execute("DELETE FROM expert_metadata WHERE expert_id = ?", (missing,))
+    conn.commit()
+    _mock_corpus(scout, monkeypatch, conn)
+
+    monkeypatch.setattr(scout, "_embed_query", lambda q: (b"vec", None))
+    monkeypatch.setattr(
+        scout,
+        "_fts_search",
+        lambda conn, q, expert_ids, cutoff, top_k, **kwargs: (
+            [],
+            None,
+        ),
+    )
+    monkeypatch.setattr(
+        scout,
+        "_vector_search",
+        lambda conn, q, expert_ids, cutoff, top_k, **kwargs: ([], None),
+    )
+
+    args = scout.build_parser().parse_args(["search", "agents", "--scope", "ai", "--json"])
+    assert scout.cmd_search(args) == 0
+    payload = json.loads(capsys.readouterr().out)
+
+    assert payload["status"] == "partial"
+    assert payload["expert_count"] == 21
+    assert payload["warnings"][0] == f"unknown_experts: {missing}"
+
+
+def test_ai_scope_search_rejects_author_and_cell_filters(
+    scout, ai_corpus, monkeypatch, capsys
+):
+    conn, _ = ai_corpus
+    _mock_corpus(scout, monkeypatch, conn)
+
+    for flag, value in (("--author", "joey"), ("--cell", "lipsync_dubbing")):
+        args = scout.build_parser().parse_args(
+            ["search", "q", "--scope", "ai", flag, value, "--json"]
+        )
+        assert scout.cmd_search(args) == 2
+        stderr = capsys.readouterr().err
+        assert "--scope ai" in stderr and flag in stderr

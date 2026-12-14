@@ -16,9 +16,12 @@ AGENT_CONTEXT_EXPERT_GROUPS: dict[str, list[str]] = {
         "ilia_izmailov",
         "polyakov",
         "etechlead",
+        "rodion_mostovoy",
         "glebkudr",
         "ostrikov",
         "pashazloy",
+        "sergei_notevskii",
+        "deksden_notes",
     ],
     "tech_business": [
         "ai_grabli",
@@ -27,9 +30,11 @@ AGENT_CONTEXT_EXPERT_GROUPS: dict[str, list[str]] = {
         "llm_under_hood",
         "elkornacio",
         "doronin",
+        "vlad_kooklev",
         "air_ai",
         "silicbag",
         "kornish",
+        "aimasters_me",
     ],
     "visual": [
         "strangedalle",
@@ -48,6 +53,20 @@ def resolve_expert_group(name: str) -> list[str]:
     error instead of silently searching nothing.
     """
     return list(AGENT_CONTEXT_EXPERT_GROUPS[name])
+
+
+def resolve_expert_scope(scope: str) -> list[str]:
+    """Return expert ids for a named search scope.
+
+    `"ai"` spans both AI expert groups (`tech` + `tech_business`) while keeping
+    the persisted group map free of a synthetic fourth key: the group map must
+    stay a disjoint partition for group-based API lookups.
+
+    Raises `KeyError` for an unknown scope.
+    """
+    if scope == "ai":
+        return [*resolve_expert_group("tech"), *resolve_expert_group("tech_business")]
+    raise KeyError(scope)
 
 
 def groups_for_expert(expert_id: str) -> list[str]:
