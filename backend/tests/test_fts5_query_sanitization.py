@@ -120,3 +120,13 @@ def test_sanitize_fts5_query_keeps_numeric_phrases_and_still_blocks_column_injec
     assert "acidcrunch" in injected
     assert "21" in injected
     _assert_fts5_accepts(injected)
+
+
+def test_sanitize_fts5_query_preserves_russian_prefix_without_bleeding_across_or():
+    clean = sanitize_fts5_query("агент* OR mcp")
+    assert clean == "агент* OR mcp"
+    _assert_fts5_accepts(clean)
+
+    combined = sanitize_fts5_query("промпт* OR кэш*")
+    assert combined == "промпт* OR кэш*"
+    _assert_fts5_accepts(combined)

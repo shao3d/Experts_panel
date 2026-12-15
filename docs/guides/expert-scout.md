@@ -139,8 +139,11 @@ scripts/install_expert_scout_skill.sh --with-shim  # + Mac-мостик
   `matrix_as_of` агент не сужает поиск по карте, а сразу идёт широким `search --scope ai --freshness tool`.
 - `comment_search` — BM25 по FTS5-зеркалу `comments_fts` (сниппеты с
   `comment_key=expert:msg#c<comment_id>`). Без таблицы — fail-closed
-  `comments_fts_unavailable` (exit 2, без `LIKE`-фоллбэка). Перед цитированием
-  обязателен `show <parent_key> --comment-ids <id>`.
+  `comments_fts_unavailable` (exit 2, без `LIKE`-фоллбэка). Векторов и
+  автоматического русского стеммера здесь нет, поэтому профиль Знахаря
+  использует явные префиксы `корень*` на русских словах от 5+ букв (через `OR`
+  при смешивании с точными EN-терминами, например `агент* OR mcp`). Перед
+  цитированием обязателен `show <parent_key> --comment-ids <id>`.
 - `show --min-comment-chars N` скрывает только короткие `community`-комментарии
   (авторские ответы сохраняются всегда); `--comment-ids a,b` (до 50 ID)
   раскрывает комментарии **строго родительского поста** (чужие/отсутствующие →
@@ -277,7 +280,7 @@ backend/.venv/bin/python backend/scripts/expert_scout.py show <expert:message_id
 в `comment_search` — та же `resolve_expert_scope("ai")` (21 ИИ-канал Знахаря).
 `--scope default` объединяет поиск по `visual`, `video_hub` и личным урокам (с полным компактным оглавлением `lessons.toc`) в одном вызове с единственным запросом эмбеддинга.
 Фильтры VideoHub `--author` (подстрока автора без учёта регистра) и `--cell` (подстрока `matrix_cells`, например `emotion_and_voice_consistency`) работают в `videos`, `digest` и `search` (для `search` без `--group`/`--experts` автоматически выбирают `video_hub`).
-В FTS5 сохранены числовые соотношения (`21:9` ↔ `21x9`, `16:9` и т.д.) и кураторский словарь слитных/раздельных терминов (`voicesheet` ↔ `"voice sheet"`, `lipsync` ↔ `"lip sync"`, `character sheet` ↔ `charactersheet` и др.) без RU-стемминга со звёздочкой.
+В FTS5 сохранены числовые соотношения (`21:9` ↔ `21x9`, `16:9` и т.д.) и кураторский словарь слитных/раздельных терминов (`voicesheet` ↔ `"voice sheet"`, `lipsync` ↔ `"lip sync"`, `character sheet` ↔ `charactersheet` и др.) без автоматического RU-стемминга со звёздочкой в коде (явный префикс `корень*` поддерживается `sanitize_fts5_query` и используется Знахарем точечно в `comment_search` для русских корней от 5+ букв через `OR`).
 В `FTS_COMPOUND_SYNONYMS` добавлены проверенные ИИ-пары (EN и RU), которые `unicode61` токенизирует по-разному и которые реально встречаются в обоих написаниях в корпусе (`claudecode` ↔ `"claude code"`, `subagent(s)`, `worktree(s)`, `langgraph`, `opencode`, `promptcaching`, `finetuning`/`finetune`, `vibecoding`, `openrouter`, `llamaindex`, `deepseek`, `notebooklm`, `litellm`, `graphrag`, `guardrails`, `codereview`, `вайбкодинг` ↔ `"вайб кодинг"`, `файнтюнинг`, `тулколлинг`, `сабагент`, `субагент`). Широкие одиночные слова (`agent`, `model`, `code`) не расширяются.
 `--comments-limit` — лимит на каждое окно (автор / сообщество) отдельно.
 `search` возвращает страницы до 40 карточек (по умолчанию 20). FTS-кандидаты и векторные кандидаты объединяются: слабое векторное совпадение не удаляет результат текстового поиска. Первый экран сохраняет измеренный порядок; `candidate_pool_size` и `next_cursor` позволяют прочитать оставшийся конечный пул. KNN не доказывает исчерпывающий просмотр всего корпуса. `--no-vector` оставляет текстовую ветку. Новых порогов отсева по векторному расстоянию нет. Основной retrieval Панели этим контуром не меняется.
