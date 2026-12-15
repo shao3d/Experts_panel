@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only audit of comment authors across the 22 AI channels.
+"""Read-only audit of comment authors across the AI channels (scope="ai").
 
 Purpose: check whether comment authors are matched to the channel formula
 `channel<id>` (posts) vs `<id>` (comments). A channel with few formula matches

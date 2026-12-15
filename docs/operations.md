@@ -1,7 +1,7 @@
 # Experts Panel operations
 
 Status: Active
-Last updated: 2026-12-14
+Last updated: 2026-12-15
 
 > **Состояние на 2026-11-28.** Панель нигде не развёрнута. `oracle-work`
 > терминирован OCI 28 октября, `82.70.251.73` мёртв, а
@@ -13,10 +13,10 @@ Last updated: 2026-12-14
 > Push в `main` больше не запускает деплой: `.github/workflows/deploy-oracle.yml`
 > переведён в ручной режим (`workflow_dispatch`) до появления нового хоста.
 
-## Текущая схема на aspire (2026-12-14)
+## Текущая схема на aspire (2026-12-15)
 
 Основной рабочий чекаут и единственный корпус: `/srv/bh/Experts_panel` на
-`aspire`. Разработка, обновление Telegram-каналов (`visual` и 22 ИИ), коммиты и
+`aspire`. Разработка, обновление Telegram-каналов (`visual` и 21 ИИ), коммиты и
 `git push` идут прямо с `aspire`; Mac используется как клиент `expert-scout` и
 `znakhar` и резервный `git pull`. Отдельной production-панели, контейнера
 `panel` и второй БД нет.
@@ -24,9 +24,9 @@ Last updated: 2026-12-14
 | Задача | Статус | Как |
 | --- | --- | --- |
 | Scout по визуалам (`visual` + `video_hub` + `personal-lessons`) | **работает** | с Мака `expert-scout "<вопрос>"` → на `aspire` `/usr/local/bin/expert-scout` |
-| Знахарь по 22 ИИ-каналам (`tech` + `tech_business`, `scope="ai"`) | **работает** | с Мака `znakhar "<вопрос>"` → на `aspire` `/usr/local/bin/znakhar` |
+| Знахарь по 21 ИИ-каналу (`tech` + `tech_business`, `scope="ai"`) | **работает** | с Мака `znakhar "<вопрос>"` → на `aspire` `/usr/local/bin/znakhar` |
 | Telegram-синк визуалов (`--scope visual`) | **работает** | `sync_channel_multi_expert.py --scope visual` + `embed_posts.py --continuous` (без drift) |
-| Telegram-синк 22 ИИ-каналов (`tech` + `tech_business`) | **работает** | после снимка `bh-db-snapshot.service`: `sync_channel_multi_expert.py --scope tech` + `--scope tech_business` + `embed_posts.py --continuous` (без drift; триггеры `comments_fts` индексируют комментарии автоматически) |
+| Telegram-синк 21 ИИ-канала (`tech` + `tech_business`) | **работает** | после снимка `bh-db-snapshot.service`: `sync_channel_multi_expert.py --scope tech` + `--scope tech_business` + `embed_posts.py --continuous` (без drift; триггеры `comments_fts` индексируют комментарии автоматически) |
 | VideoHub ingest | **работает** | `bh-ingest check/fetch/stage1`, артефакты в `output/video_ingest/<id>` |
 | Импорт видео в корпус | **работает** | `import_video_json.py` + `embed_posts.py --continuous` |
 | Визуальная матрица (Video Matrix) | **работает** | `bh-ingest matrix`, затем `bh-matrix-merge.py`; рабочий файл не перезаписывается |

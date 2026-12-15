@@ -62,7 +62,7 @@ export default Plugin.define({
               type: "string",
               enum: ["default", "ai"],
               description:
-                "search/comment_search: scope=default searches visual experts (search also adds video_hub + owner lessons) in one call; scope=ai searches all 22 tech/tech_business AI experts; mutually exclusive with experts and group. matrix_map: only ai (or omit)",
+                "search/comment_search: scope=default searches visual experts (search also adds video_hub + owner lessons) in one call; scope=ai searches all 21 tech/tech_business AI experts; mutually exclusive with experts and group. matrix_map: only ai (or omit)",
             },
             domain: {
               type: "string",

@@ -19,11 +19,11 @@ other language are forbidden, including short technical notes and automatic
 progress messages. If you notice you wrote in another language, fix the text
 immediately and continue in Russian or English.)
 
-## Рабочее место и активный контур (обновлено 2026-12-14)
+## Рабочее место и активный контур (обновлено 2026-12-15)
 
 - **Основной и единственный рабочий хост:** `aspire:/srv/bh/Experts_panel` —
   здесь ведётся разработка, живут корпус `backend/data/experts.db`, CLI
-  `expert-scout` и `znakhar`, обновление Telegram-каналов (`visual` и 22 ИИ),
+  `expert-scout` и `znakhar`, обновление Telegram-каналов (`visual` и 21 ИИ),
   VideoHub ingest, Визуальная матрица и `data/personal_lessons/`. Коммиты и
   `git push` в `main` выполняются прямо с `aspire` (write deploy key
   `github-experts-panel`).
@@ -34,10 +34,10 @@ immediately and continue in Russian or English.)
 - **Активный контур на `aspire`:**
   1. **`expert-scout`** (по умолчанию: 5 TG-каналов `visual` + `video_hub` +
      `personal-lessons`; модель в `/usr/local/bin/expert-scout`) и **`znakhar`**
-     (по умолчанию: 22 ИИ-канала `tech` + `tech_business`, `scope="ai"`,
+     (по умолчанию: 21 ИИ-канал `tech` + `tech_business`, `scope="ai"`,
      `matrix_map`, `comment_search`/`comments_fts`; модель в
      `/usr/local/bin/znakhar`, обе на `deepseek-v4.1-flash#high`).
-  2. Обновление Telegram-каналов (`visual` и 22 ИИ `tech` + `tech_business`):
+  2. Обновление Telegram-каналов (`visual` и 21 ИИ `tech` + `tech_business`):
      только свежие посты, комментарии (триггеры `comments_fts` индексируют их
      автоматически) и эмбеддинги (`sync_channel_multi_expert.py` +
      `embed_posts.py --continuous`), **без drift-анализа комментариев**.
@@ -72,7 +72,7 @@ read-only команды того же хелпера. Это узкое иск�
 
 ```bash
 expert-scout "<вопрос>"   # 5 TG-каналов visual + video_hub + личные уроки
-znakhar "<вопрос>"        # 22 ИИ/Tech & Business TG-канала (tech + tech_business)
+znakhar "<вопрос>"        # 21 ИИ/Tech & Business TG-канал (tech + tech_business)
 ```
 
 - **Expert Scout (`expert-scout`)** — фраза «задействуй Скаута …» маршрутизируется
@@ -141,7 +141,7 @@ backend/.venv/bin/python backend/scripts/embed_posts.py --continuous
 
 #### `обнови базу по ИИ` (Знахарь)
 
-Регулярная data-операция на `aspire` для 22 ИИ-каналов (`tech` + `tech_business`),
+Регулярная data-операция на `aspire` для 21 ИИ-канала (`tech` + `tech_business`),
 рекомендуемый ритм — раз в 2–4 недели (**без drift-анализа**; триггеры
 `comments_fts` индексируют новые комментарии автоматически). Запускай только
 после явной команды владельца и свежего снимка БД (`bh-db-snapshot.service`):

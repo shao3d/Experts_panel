@@ -1,7 +1,7 @@
 # Карта Документации
 
 Status: Active
-Last updated: 2026-12-14
+Last updated: 2026-12-15
 
 Это навигационный слой проекта Experts Panel. Он отвечает на вопрос
 «куда смотреть?», а не пересказывает содержимое всех документов.
@@ -24,11 +24,11 @@ Last updated: 2026-12-14
 | Задача | Сначала читать | Потом, если нужно |
 | --- | --- | --- |
 | Операции на `aspire`, синк TG, бэкапы, CI, статус заморозки | `docs/operations.md` | `.github/workflows/ci.yml`, `.github/workflows/deploy-oracle.yml` |
-| Знахарь (`znakhar`): ИИ-поиск по 22 каналам `tech + tech_business`, `matrix_map`, `comment_search`, `comments_fts` | `docs/guides/expert-scout.md` (раздел «Знахарь (`znakhar`) — контур по 22 ИИ-каналам») | `.opencode/agents/znakhar.md`, `scripts/znakhar.sh`, `.codex/skills/znakhar/`, `scripts/install_znakhar_skill.sh`, `backend/scripts/maintenance/migrate_comments_fts.py`, `backend/src/expert_comment_authors.py` |
+| Знахарь (`znakhar`): ИИ-поиск по 21 каналу `tech + tech_business`, `matrix_map`, `comment_search`, `comments_fts` | `docs/guides/expert-scout.md` (раздел «Знахарь (`znakhar`) — контур по 21 ИИ-каналу») | `.opencode/agents/znakhar.md`, `scripts/znakhar.sh`, `.codex/skills/znakhar/`, `scripts/install_znakhar_skill.sh`, `backend/scripts/maintenance/migrate_comments_fts.py`, `backend/src/expert_comment_authors.py` |
 | Expert Scout (`expert-scout`): read-only поиск по `visual` + `video_hub` + личные уроки | `docs/guides/expert-scout.md` | `backend/scripts/expert_scout.py`, `backend/src/expert_groups.py`, `.opencode/agents/expert-scout.md`, `.opencode/plugins/expert-scout-tools.ts`, `.opencode/lib/expert-scout-args.mjs`, `.codex/skills/expert-scout/`, `scripts/expert_scout.sh`, `scripts/install_expert_scout_skill.sh` |
 | Личные уроки владельца для Скаута: публикация, поиск, восстановление | `docs/guides/expert-scout.md` (раздел «Личные уроки владельца») | `scripts/import_owner_lessons.py`, `backend/scripts/owner_lessons.py`; приватная копия `data/personal_lessons/` |
 | Замеры качества Скаута и Знахаря (стенды, верификатор цитат) | `docs/guides/expert-scout.md` (разделы «Измерение качества», «Когда запускать») | `backend/scripts/search_probe.py`, `backend/scripts/agent_probe.py`, `backend/scripts/verify_citations.py`, `backend/tests/search_probe_fixtures.py`, `backend/tests/search_probe_baseline.json` |
-| Текущий roster экспертов (27 TG-каналов + `video_hub`) и группы | `docs/architecture/current-expert-roster.md` | `backend/src/expert_groups.py`, `frontend/src/config/expertConfig.ts`, таблица `expert_metadata` |
+| Текущий roster экспертов (26 TG-каналов + `video_hub`) и группы | `docs/architecture/current-expert-roster.md` | `backend/src/expert_groups.py`, `frontend/src/config/expertConfig.ts`, таблица `expert_metadata` |
 | Добавить/удалить визуального TG-эксперта | `docs/guides/add-expert.md` | `scripts/add_new_expert.sh`, `backend/src/expert_groups.py` |
 | VideoHub: продолжить онбординг JOEY по приоритету (активный starter) | `docs/plans/2026-11-30-videohub-ingest-continuation-starter.md` | `docs/plans/2026-10-24-joey-author-cleanup-starter.md`, `output/video_admission/PROBE_REPORT_2026-11-30.md`, `docs/guides/video-hub-operator.md` |
 | VideoHub / TG-визуалы: полный цикл `Neon High` + `dsh-worker` | `.agents/skills/videohub-dsh-worker/SKILL.md` | `/usr/local/bin/dsh-worker`; `docs/guides/video-hub-operator.md`, `docs/architecture/expert-admission-control.md` §16, `docs/guides/add-expert.md` |
@@ -78,7 +78,7 @@ Last updated: 2026-12-14
 | `.gemini/GEMINI.md` | Gemini compatibility entry point (ссылается на `AGENTS.md` и эту карту). |
 | `docs/operations.md` | Текущая операторская схема на `aspire`, бэкапы, CI и статус замороженного прод-контура. |
 | `docs/guides/expert-scout.md` | Единый SSOT для `expert-scout` и `znakhar` (профили, команды хелпера, верификация, стенды). |
-| `docs/architecture/current-expert-roster.md` | Актуальный roster (27 TG-каналов + `video_hub`), группы и source-of-truth caveats. |
+| `docs/architecture/current-expert-roster.md` | Актуальный roster (26 TG-каналов + `video_hub`), группы и source-of-truth caveats. |
 | `docs/architecture/video-hub-service.md` | VideoHub sidecar: схема данных, `scope`/`coverage` semantics, ингест. |
 | `docs/architecture/pipeline.md` | Главный backend pipeline веб-панели (заморожен): Map, Resolve, Reduce, Reddit, Video, Meta-Synthesis, SSE. |
 | `docs/architecture/super-passport-search.md` | Hybrid retrieval: Vector KNN, FTS5, RRF, AI Scout, punctuation hardening. |

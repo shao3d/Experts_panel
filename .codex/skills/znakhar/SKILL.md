@@ -1,11 +1,11 @@
 ---
 name: znakhar
-description: Use when the user explicitly asks for Знахарь / znakhar / «задействуй Знахаря» / «спроси у Знахаря» / «погоняй Знахаря» — read-only research over practical experience of 22 AI/Tech & Business Telegram experts (tech + tech_business), with source_key citations, data_as_of, and honest gaps. Not for visual Telegram experts or VideoHub (expert-scout) and not for Reddit (reddit-search).
+description: Use when the user explicitly asks for Знахарь / znakhar / «задействуй Знахаря» / «спроси у Знахаря» / «погоняй Знахаря» — read-only research over practical experience of 21 AI/Tech & Business Telegram experts (tech + tech_business), with source_key citations, data_as_of, and honest gaps. Not for visual Telegram experts or VideoHub (expert-scout) and not for Reddit (reddit-search).
 ---
 
 # Znakhar (Знахарь)
 
-Read-only agentic research over **22 AI/Tech & Business Telegram experts**
+Read-only agentic research over **21 AI/Tech & Business Telegram experts**
 (`tech` + `tech_business`). Unlike `expert-scout`, Znakhar deliberately excludes
 visual channels, VideoHub, and owner lessons unless the user explicitly asks for
 one of them. It searches iteratively, reads primary sources, and returns findings
@@ -65,7 +65,7 @@ the helper outside the sanctioned wrapper or the no-shell `scout` plugin tool.
 
 ## Expert scope
 
-Default scope is **`scope="ai"`: all 22 channels in groups `tech` +
+Default scope is **`scope="ai"`: all 21 channels in groups `tech` +
 `tech_business`**. Visual channels, `video_hub`, and `lessons` are outside the
 default and are added only on an explicit request for a named expert, group,
 author, video, or owner lessons.
@@ -80,7 +80,7 @@ says "спроси у Знахаря" and there is no question in context, ask w
 
 | | `expert-scout` | `znakhar` |
 |---|---|---|
-| Default scope | visual + video_hub + owner lessons | 22 AI experts (`tech` + `tech_business`) |
+| Default scope | visual + video_hub + owner lessons | 21 AI experts (`tech` + `tech_business`) |
 | Visual / VideoHub | included by default | excluded unless explicitly requested |
 | Owner lessons | included by default | excluded unless explicitly requested |
 | `matrix_map` | available | navigation-first for AI domains |

@@ -1,7 +1,7 @@
 # Expert Scout (agentic read-only поиск по корпусу)
 
 Status: Active (owner-approved read-only contour)
-Last updated: 2026-12-14
+Last updated: 2026-12-15
 
 Expert Scout — «сырой» канал поиска по Telegram-экспертам, VideoHub и личным
 урокам владельца. В отличие
@@ -99,15 +99,15 @@ scripts/install_expert_scout_skill.sh --with-shim  # + Mac-мостик
 `~/.codex/skills/expert-scout/` (Codex) и
 `~/.config/opencode/skills/expert-scout/` (opencode).
 
-## Знахарь (`znakhar`) — контур по 22 ИИ-каналам
+## Знахарь (`znakhar`) — контур по 21 ИИ-каналу
 
 Знахарь — отдельный профиль того же read-only хелпера для практического опыта
-**22 ИИ/Tech & Business Telegram-экспертов**. Это не второй retrieval-движок:
+**21 ИИ/Tech & Business Telegram-эксперта**. Это не второй retrieval-движок:
 меняются профиль агента, область и стартовые артефакты, а проверка целостности,
 плагин `scout` и границы безопасности остаются общими.
 
 - **Отличие от Скаута:** область по умолчанию — `scope="ai"`: все каналы групп
-  `tech` + `tech_business` (11 + 11 = 22), резолв через
+  `tech` + `tech_business` (11 + 10 = 21), резолв через
   `backend/src/expert_groups.py` (`resolve_expert_scope("ai")`). Визуальные
   каналы, `video_hub` и `personal-lessons` в неё **не входят**; явно заданный
   узкий эксперт/группа/автор/ролик/уроки сохраняется и не расширяется.
@@ -132,9 +132,11 @@ scripts/install_expert_scout_skill.sh --with-shim  # + Mac-мостик
 ### Ключевые механизмы Знахаря (синтаксис — в «Хелпер: команды» ниже)
 
 - `matrix_map --scope ai [--domain <id>]` — компактная навигация по
-  ИИ-доменам/ячейкам (**≤ 6 КБ UTF-8**; при отсутствии файла — `partial` +
+  ИИ-доменам/ячейкам (**≤ 6 КБ UTF-8**; возвращает `matrix_as_of` — дату снимка
+  карты, и `corpus_data_as_of`; при отсутствии файла — `partial` +
   `matrix_unavailable`). **НЕ входит** в `catalog_only` (`verify_citations.py`),
-  поэтому никогда не может быть единственным основанием ответа.
+  поэтому никогда не может быть единственным основанием ответа. Для тем новее
+  `matrix_as_of` агент не сужает поиск по карте, а сразу идёт широким `search --scope ai --freshness tool`.
 - `comment_search` — BM25 по FTS5-зеркалу `comments_fts` (сниппеты с
   `comment_key=expert:msg#c<comment_id>`). Без таблицы — fail-closed
   `comments_fts_unavailable` (exit 2, без `LIKE`-фоллбэка). Перед цитированием
@@ -142,8 +144,10 @@ scripts/install_expert_scout_skill.sh --with-shim  # + Mac-мостик
 - `show --min-comment-chars N` скрывает только короткие `community`-комментарии
   (авторские ответы сохраняются всегда); `--comment-ids a,b` (до 50 ID)
   раскрывает комментарии **строго родительского поста** (чужие/отсутствующие →
-  `missing_comment_ids`, `status="partial"`). Верифицированные личные ID 5
-  авторов живут в `backend/src/expert_comment_authors.py`; аудит —
+  `missing_comment_ids`, `status="partial"`). Верифицированные личные ID 8
+  авторов (6 ИИ + 2 visual) и белый список авторских каналов с анонимными
+  ответами админа (`ANONYMOUS_ADMIN_AUTHOR_EXPERTS`, 11 ИИ + 3 visual) живут в
+  `backend/src/expert_comment_authors.py`; аудит —
   `backend/scripts/audit_comment_authors.py`.
 - Верификация `#c<comment_id>` (`verify_citations.py`): комментарий должен быть
   реально прочитан через `show`; отчёт включает `comment_keys_total`,
@@ -270,11 +274,11 @@ backend/.venv/bin/python backend/scripts/expert_scout.py show <expert:message_id
 
 `--group` (`tech`, `tech_business`, `visual`) резолвится через
 `backend/src/expert_groups.py` — ту же карту, что использует Панэкс; `--scope ai`
-в `comment_search` — та же `resolve_expert_scope("ai")` (22 ИИ-канала Знахаря).
+в `comment_search` — та же `resolve_expert_scope("ai")` (21 ИИ-канал Знахаря).
 `--scope default` объединяет поиск по `visual`, `video_hub` и личным урокам (с полным компактным оглавлением `lessons.toc`) в одном вызове с единственным запросом эмбеддинга.
 Фильтры VideoHub `--author` (подстрока автора без учёта регистра) и `--cell` (подстрока `matrix_cells`, например `emotion_and_voice_consistency`) работают в `videos`, `digest` и `search` (для `search` без `--group`/`--experts` автоматически выбирают `video_hub`).
 В FTS5 сохранены числовые соотношения (`21:9` ↔ `21x9`, `16:9` и т.д.) и кураторский словарь слитных/раздельных терминов (`voicesheet` ↔ `"voice sheet"`, `lipsync` ↔ `"lip sync"`, `character sheet` ↔ `charactersheet` и др.) без RU-стемминга со звёздочкой.
-В `FTS_COMPOUND_SYNONYMS` точечно добавлены 8 проверенных ИИ-пар, которые `unicode61` токенизирует по-разному: `claudecode` ↔ `"claude code"`, `subagent` ↔ `"sub agent"`, `subagents` ↔ `"sub agents"`, `worktree` ↔ `"work tree"`, `worktrees` ↔ `"work trees"`, `langgraph` ↔ `"lang graph"`, `opencode` ↔ `"open code"`, `promptcaching` ↔ `"prompt caching"`. Широкие одиночные слова (`agent`, `model`, `code`) не расширяются.
+В `FTS_COMPOUND_SYNONYMS` добавлены проверенные ИИ-пары (EN и RU), которые `unicode61` токенизирует по-разному и которые реально встречаются в обоих написаниях в корпусе (`claudecode` ↔ `"claude code"`, `subagent(s)`, `worktree(s)`, `langgraph`, `opencode`, `promptcaching`, `finetuning`/`finetune`, `vibecoding`, `openrouter`, `llamaindex`, `deepseek`, `notebooklm`, `litellm`, `graphrag`, `guardrails`, `codereview`, `вайбкодинг` ↔ `"вайб кодинг"`, `файнтюнинг`, `тулколлинг`, `сабагент`, `субагент`). Широкие одиночные слова (`agent`, `model`, `code`) не расширяются.
 `--comments-limit` — лимит на каждое окно (автор / сообщество) отдельно.
 `search` возвращает страницы до 40 карточек (по умолчанию 20). FTS-кандидаты и векторные кандидаты объединяются: слабое векторное совпадение не удаляет результат текстового поиска. Первый экран сохраняет измеренный порядок; `candidate_pool_size` и `next_cursor` позволяют прочитать оставшийся конечный пул. KNN не доказывает исчерпывающий просмотр всего корпуса. `--no-vector` оставляет текстовую ветку. Новых порогов отсева по векторному расстоянию нет. Основной retrieval Панели этим контуром не меняется.
 

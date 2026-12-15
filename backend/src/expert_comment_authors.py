@@ -2,10 +2,16 @@
 
 Posts store the channel formula ``channel<id>`` while comments usually store the
 bare ``<id>``. For most channels that bare id is the channel bot and replies
-come from the same id, but a handful of experts write from a personal Telegram
-account. Only the five expert channels below have evidence-backed personal IDs;
-for every other channel the author's comments have ``author_id=NULL`` (or the
-channel id), so guessing is forbidden.
+come from the same id, while several experts write from a personal Telegram
+account (``VERIFIED_PERSONAL_AUTHORS``). In addition, in solo-author channels
+where the owner posts in the linked discussion group as an anonymous group
+admin, Telegram MTProto omits ``from_id`` and Telethon stores
+``author_id=NULL`` / ``author_name='Unknown'`` (regular users—even deleted
+accounts—always carry a numeric ``user_id``; across 130k+ comments in channels
+without anonymous-admin posting, ``NULL`` count is strictly 0). Only channels
+explicitly allowlisted in ``ANONYMOUS_ADMIN_AUTHOR_EXPERTS`` after corpus
+sampling treat blank ``author_id`` as author replies; unknown channels stay
+fail-closed.
 
 The evidence fields are pointers into the read-only dev corpus: the post where
 the expert explicitly says they comment under the channel and the comment that
@@ -60,7 +66,57 @@ VERIFIED_PERSONAL_AUTHORS: Final[dict[str, VerifiedAuthor]] = {
         "evidence_comment_id": 122149,
         "evidence_note": "Следите за каналом, буду постепенно делиться подходами.",
     },
+    "ai_architect": {
+        "author_ids": ("1045450",),
+        "author_name": "Timur Khakhalev",
+        "evidence_source_key": "ai_architect:484",
+        "evidence_comment_id": 233967,
+        "evidence_note": "нужно чтоб модель могла нативно кушать видосы. писал тут https://t.me/the_ai_architect/470",
+    },
+    "strangedalle": {
+        "author_ids": ("4713",),
+        "author_name": "Dobrokotov",
+        "evidence_source_key": "strangedalle:857",
+        "evidence_comment_id": 185334,
+        "evidence_note": "Как вы могли догадаться это рекламный пост для поддержки канала.",
+    },
+    "cgevent": {
+        "author_ids": ("8864669953",),
+        "author_name": "Sergey Tsyptsyn",
+        "evidence_source_key": "cgevent:16227",
+        "evidence_comment_id": 204156,
+        "evidence_note": "Поставил хештег на последний пост",
+    },
 }
+
+# Solo-author channels where Telegram anonymous-admin replies (`author_id=NULL`)
+# were sampled and verified as the channel owner's own comments.
+ANONYMOUS_ADMIN_AUTHOR_EXPERTS: Final[frozenset[str]] = frozenset(
+    {
+        # AI channels whose owners reply exclusively as anonymous group admin:
+        "deksden_notes",
+        "doronin",
+        "polyakov",
+        "akimov",
+        "air_ai",
+        "sergei_notevskii",
+        # AI channels with substantial historical anonymous-admin replies:
+        "glebkudr",
+        "etechlead",
+        "ai_architect",
+        "aimasters_me",
+        "kornish",
+        # Visual channels with verified anonymous-admin owner replies:
+        "acidcrunch",
+        "neyrograph",
+        "iideyalogiya",
+    }
+)
+
+
+def allows_anonymous_admin_author(expert_id: str) -> bool:
+    """Whether NULL/blank comment author_id represents the channel's anonymous admin."""
+    return expert_id in ANONYMOUS_ADMIN_AUTHOR_EXPERTS
 
 
 def normalize_channel_author_id(
@@ -114,8 +170,8 @@ def is_author_comment(
     post_author_id: str | None,
     channel_id: str | None,
 ) -> bool:
-    """Whether a comment came from the post author (channel or personal id)."""
+    """Whether a comment came from the post author (channel, personal, or anonymous admin)."""
     normalized = normalize_channel_author_id(comment_author_id, None)
     if not normalized:
-        return False
+        return allows_anonymous_admin_author(expert_id)
     return normalized in author_ids_for_post(expert_id, post_author_id, channel_id)

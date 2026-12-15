@@ -1,7 +1,7 @@
 # Current Expert Roster
 
 **Status:** Active roster reference
-**Last updated:** 2026-12-14; host state: 2026-12-14
+**Last updated:** 2026-12-15; host state: 2026-12-15
 
 > **2026-11-28:** the panel is not deployed. The "Oracle production" paths and
 > the API host below describe the previous deployment. The live corpus on
@@ -19,7 +19,7 @@ the mounted SQLite database.
 | Layer | Source |
 |-------|--------|
 | UI groups, display names, and sort order | `frontend/src/config/expertConfig.ts` |
-| Canonical agent/Scout groups (`AGENT_CONTEXT_EXPERT_GROUPS`: 11 `tech` + 11 `tech_business` + 5 `visual`, disjoint base groups; `resolve_expert_scope("ai")` = 22 AI channels for Znakhar) | `backend/src/expert_groups.py` |
+| Canonical agent/Scout groups (`AGENT_CONTEXT_EXPERT_GROUPS`: 11 `tech` + 10 `tech_business` + 5 `visual`, disjoint base groups; `resolve_expert_scope("ai")` = 21 AI channels for Znakhar) | `backend/src/expert_groups.py` |
 | Runtime expert list and stats | `expert_metadata` + related rows in SQLite |
 | Local SQLite path | `backend/data/experts.db` |
 | Former Oracle production SQLite path (offline) | `/home/ubuntu/apps/experts-panel/data/experts.db` on the terminated VM, mounted at `/app/data/experts.db` in `panel` |
@@ -34,10 +34,10 @@ does **not** update production SQLite. The standard data release runs
 > и API offline. Устаревшая инфраструктура Fly.io удалена 24.08.2026:
 > `fly releases` / `fly status` в этом документе больше не используются.
 
-The `Tech` (11), `Tech & Business` (11), and `Visual` (5) tables below are
+The `Tech` (11), `Tech & Business` (10), and `Visual` (5) tables below are
 verified against `AGENT_CONTEXT_EXPERT_GROUPS` in `backend/src/expert_groups.py`:
 the base groups are a disjoint partition, and Znakhar's `resolve_expert_scope("ai")`
-is exactly `tech` + `tech_business` (22 channels, no visual/`video_hub`/lessons).
+is exactly `tech` + `tech_business` (21 channels, no visual/`video_hub`/lessons).
 
 ---
 
@@ -75,7 +75,6 @@ spellings to backend `expert_id` values before calling the Agent Context CLI.
 | `llm_under_hood` | Rinat | `llm_under_hood` |
 | `elkornacio` | Elkornacio | `elkornacio` |
 | `doronin` | Doronin | `kdoronin_blog` |
-| `vlad_kooklev` | Kooklev | `prod1337` |
 | `air_ai` | Air | `airforai` |
 | `silicbag` | SilicBag | `prompt_design` |
 | `kornish` | Kornishev | `NGI_ru` |
@@ -108,6 +107,7 @@ the previously empty `creative_multimodal` taxonomy area.
 | expert_id | Display name | Channel | Removed from |
 |-----------|--------------|---------|--------------|
 | `mkarpov` | MKarpov | `todo2go` | UI config, local DB, production DB |
+| `vlad_kooklev` | Kooklev | `prod1337` | `expert_groups.py`, UI config, `aspire` DB (inactive since 2026-05-22; removed 2026-12-15) |
 
 `mkarpov` was removed from the active system on 2026-04-27. Historical reports may still contain old benchmark rows such as `mkarpov: 166`; treat those as dated snapshots, not current roster truth.
 

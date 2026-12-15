@@ -19,7 +19,7 @@ Trigger only on explicit user phrases such as:
 
 Do not trigger automatically for generic research. Do not confuse with:
 
-- `znakhar` — 22 AI/Tech & Business Telegram experts (`tech` + `tech_business`, without visual/VideoHub/lessons);
+- `znakhar` — 21 AI/Tech & Business Telegram experts (`tech` + `tech_business`, without visual/VideoHub/lessons);
 - `reddit-search` — Reddit/community discussions (currently offline/frozen);
 - Panex (`panex ask`) — a ready digest over selected experts (currently offline/frozen).
 

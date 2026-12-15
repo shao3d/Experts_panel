@@ -35,6 +35,7 @@ if str(_SCRIPT_BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_BACKEND_DIR))
 
 from src.expert_comment_authors import (  # noqa: E402  (path bootstrap above)
+    allows_anonymous_admin_author,
     author_ids_for_post,
     is_author_comment,
     verified_personal_author_ids,
@@ -152,7 +153,7 @@ def _expert_ids(
 
 
 def _resolve_ai_scope(conn: sqlite3.Connection) -> tuple[list[str], list[str]]:
-    """Resolve the 22 AI channels against expert_metadata -> (known, unknown)."""
+    """Resolve the AI scope channels against expert_metadata -> (known, unknown)."""
     from src.expert_groups import resolve_expert_scope
 
     known = {row[0] for row in conn.execute("SELECT expert_id FROM expert_metadata")}
@@ -213,6 +214,34 @@ FTS_COMPOUND_SYNONYMS: tuple[tuple[str, str], ...] = (
     ("langgraph", "lang graph"),
     ("opencode", "open code"),
     ("promptcaching", "prompt caching"),
+    ("finetuning", "fine tuning"),
+    ("finetune", "fine tune"),
+    ("vibecoding", "vibe coding"),
+    ("openrouter", "open router"),
+    ("llamaindex", "llama index"),
+    ("deepseek", "deep seek"),
+    ("notebooklm", "notebook lm"),
+    ("litellm", "lite llm"),
+    ("graphrag", "graph rag"),
+    ("guardrails", "guard rails"),
+    ("codereview", "code review"),
+    ("вайбкодинг", "вайб кодинг"),
+    ("файнтюнинг", "файн тюнинг"),
+    ("тулколлинг", "тул коллинг"),
+    ("сабагент", "саб агент"),
+    ("субагент", "суб агент"),
+)
+_FTS_COMPOUND_PATTERNS: tuple[tuple[str, str, re.Pattern[str], re.Pattern[str]], ...] = tuple(
+    (
+        compound,
+        spaced,
+        re.compile(r"\b" + re.escape(compound) + r"\b", re.IGNORECASE),
+        re.compile(
+            r"\b" + r"[\s\-]+".join(re.escape(part) for part in spaced.split()) + r"\b",
+            re.IGNORECASE,
+        ),
+    )
+    for compound, spaced in FTS_COMPOUND_SYNONYMS
 )
 
 
@@ -237,12 +266,7 @@ def _expand_fts_query(query: str) -> str:
             extras.append(f'"{a} {b}"')
 
     lowered = expanded.lower()
-    for compound, spaced in FTS_COMPOUND_SYNONYMS:
-        spaced_re = re.compile(
-            r"\b" + r"[\s\-]+".join(re.escape(part) for part in spaced.split()) + r"\b",
-            re.IGNORECASE,
-        )
-        compound_re = re.compile(r"\b" + re.escape(compound) + r"\b", re.IGNORECASE)
+    for compound, spaced, compound_re, spaced_re in _FTS_COMPOUND_PATTERNS:
         if compound_re.search(lowered):
             extras.append(f'"{spaced}"')
         elif spaced_re.search(lowered):
@@ -325,24 +349,40 @@ _POST_NORMALIZED_AUTHOR_SQL = (
 )
 
 
+def _display_comment_author(
+    comment_author_name: str | None,
+    post_author_name: str | None,
+    is_author: bool,
+) -> str:
+    """Resolve comment author label without leaving 'Unknown' on anonymous-admin author replies."""
+    name = (comment_author_name or "").strip()
+    if is_author and (not name or name == "Unknown") and post_author_name:
+        fallback = str(post_author_name).strip()
+        if fallback:
+            return fallback
+    return name
+
+
 def _author_only_sql(expert_ids: list[str]) -> tuple[str, list[Any]]:
     """SQL equivalent of `is_author_comment` for the selected experts."""
     clauses = [
-        "(COALESCE(c.author_id, '') <> '' AND "
+        "(COALESCE(TRIM(c.author_id), '') <> '' AND "
         f"{_COMMENT_NORMALIZED_AUTHOR_SQL} = {_POST_NORMALIZED_AUTHOR_SQL})"
     ]
     params: list[Any] = []
     for expert_id in expert_ids:
         personal_ids = verified_personal_author_ids(expert_id)
-        if not personal_ids:
-            continue
-        placeholders = ",".join("?" for _ in personal_ids)
-        clauses.append(
-            f"(p.expert_id = ? AND {_COMMENT_NORMALIZED_AUTHOR_SQL} "
-            f"IN ({placeholders}))"
-        )
-        params.append(expert_id)
-        params.extend(personal_ids)
+        if personal_ids:
+            placeholders = ",".join("?" for _ in personal_ids)
+            clauses.append(
+                f"(p.expert_id = ? AND {_COMMENT_NORMALIZED_AUTHOR_SQL} "
+                f"IN ({placeholders}))"
+            )
+            params.append(expert_id)
+            params.extend(personal_ids)
+        if allows_anonymous_admin_author(expert_id):
+            clauses.append("(p.expert_id = ? AND COALESCE(TRIM(c.author_id), '') = '')")
+            params.append(expert_id)
     return "(" + " OR ".join(clauses) + ")", params
 
 
@@ -1386,6 +1426,7 @@ def _comment_search_payload(
                    c.created_at AS comment_created_at,
                    p.expert_id,
                    p.telegram_message_id,
+                   p.author_name AS post_author_name,
                    p.author_id AS post_author_id,
                    p.channel_id,
                    p.created_at AS post_created_at,
@@ -1412,6 +1453,7 @@ def _comment_search_payload(
         comment_created_at,
         post_expert_id,
         telegram_message_id,
+        post_author_name,
         post_author_id,
         channel_id,
         post_created_at,
@@ -1432,7 +1474,9 @@ def _comment_search_payload(
                 "expert_id": post_expert_id,
                 "created_at": comment_created_at,
                 "post_created_at": post_created_at,
-                "author": comment_author_name or "",
+                "author": _display_comment_author(
+                    comment_author_name, post_author_name, is_author
+                ),
                 "is_author": bool(is_author),
                 "evidence_role": "author" if is_author else "community",
                 "snippet": _excerpt(snippet, MAX_SNIPPET_CHARS),
@@ -1603,6 +1647,14 @@ def _matrix_scoped_cells(
     return scoped
 
 
+def _matrix_as_of(created_at: Any) -> str | None:
+    """Extract YYYY-MM-DD snapshot date from matrix `created_at`."""
+    if not isinstance(created_at, str) or not created_at.strip():
+        return None
+    text = created_at.strip()
+    return text[:10] if len(text) >= 10 else text
+
+
 def _matrix_navigation_payload(
     matrix: dict[str, Any],
     *,
@@ -1646,11 +1698,13 @@ def _matrix_navigation_payload(
                 ],
             }
         )
+    created_at = matrix.get("created_at")
     return {
         "status": "completed",
         "scope": scope,
         "purpose": "navigation_only_not_evidence",
-        "matrix_created_at": matrix.get("created_at"),
+        "matrix_as_of": _matrix_as_of(created_at),
+        "matrix_created_at": created_at,
         "corpus_data_as_of": data_as_of,
         "cell_count": len(scoped),
         "domains": domain_payload,
@@ -1686,11 +1740,13 @@ def _matrix_domain_payload(
                 "supporting_experts": supporting,
             }
         )
+    created_at = matrix.get("created_at")
     payload: dict[str, Any] = {
         "status": "completed",
         "scope": scope,
         "purpose": "navigation_only_not_evidence",
-        "matrix_created_at": matrix.get("created_at"),
+        "matrix_as_of": _matrix_as_of(created_at),
+        "matrix_created_at": created_at,
         "corpus_data_as_of": data_as_of,
         "domain": domain_id,
         "cell_count": len(cells),
@@ -1709,6 +1765,7 @@ def _matrix_unavailable_payload(
         "status": "partial",
         "scope": scope,
         "purpose": "navigation_only_not_evidence",
+        "matrix_as_of": None,
         "matrix_created_at": None,
         "corpus_data_as_of": data_as_of,
     }
@@ -1736,6 +1793,7 @@ def _print_matrix_map(payload: dict[str, Any], *, as_json: bool) -> None:
                 "status": "partial",
                 "scope": payload.get("scope"),
                 "purpose": payload.get("purpose"),
+                "matrix_as_of": payload.get("matrix_as_of"),
                 "matrix_created_at": payload.get("matrix_created_at"),
                 "corpus_data_as_of": payload.get("corpus_data_as_of"),
                 "cell_count": payload.get("cell_count"),
@@ -1756,6 +1814,7 @@ def _print_matrix_map(payload: dict[str, Any], *, as_json: bool) -> None:
     print(
         f"# matrix_map scope={payload['scope']} "
         f"cells={payload['cell_count']} "
+        f"matrix_as_of={payload.get('matrix_as_of')} "
         f"created_at={payload['matrix_created_at']} "
         f"corpus_data_as_of={payload['corpus_data_as_of']}"
     )
@@ -1903,37 +1962,58 @@ def _collect_show_payload(
             media_metadata,
         ) = row
         # Posts store "channelXXX", comments store "XXX"; verified personal
-        # accounts are an explicit, evidence-backed addition for five experts.
+        # accounts and allowlisted anonymous-admin solo channels are explicit,
+        # evidence-backed additions in `backend/src/expert_comment_authors.py`.
         author_ids = author_ids_for_post(expert_id, author_id, channel_id)
+        anon_admin_author = allows_anonymous_admin_author(expert_id)
         comment_columns = "comment_id, comment_text, author_name, author_id, created_at"
         # Author replies are fetched outside the chronological window so they
         # are not crowded out on high-traffic posts. Short author replies are
         # never hidden by the minimum-length filter.
         author_comments: list[tuple[Any, ...]] = []
-        if author_ids and comments_limit > 0:
+        author_predicates: list[str] = []
+        author_params: list[Any] = []
+        if author_ids:
             placeholders = ",".join("?" for _ in author_ids)
+            author_predicates.append(f"{_COMMENT_AUTHOR_ID_SQL} IN ({placeholders})")
+            author_params.extend(author_ids)
+        if anon_admin_author:
+            author_predicates.append("COALESCE(TRIM(author_id), '') = ''")
+        if author_predicates and comments_limit > 0:
+            author_where = " OR ".join(author_predicates)
             author_comments = conn.execute(
                 f"""
                 SELECT {comment_columns}
                 FROM comments
-                WHERE post_id = ? AND {_COMMENT_AUTHOR_ID_SQL} IN ({placeholders})
+                WHERE post_id = ? AND ({author_where})
                 ORDER BY created_at, comment_id
                 LIMIT ?
                 """,
-                (post_id, *author_ids, comments_limit),
+                (post_id, *author_params, comments_limit),
             ).fetchall()
-        if author_ids:
+        if author_ids and anon_admin_author:
             placeholders = ",".join("?" for _ in author_ids)
             community_where = (
-                "AND (author_id IS NULL OR "
+                "AND COALESCE(TRIM(author_id), '') <> '' "
+                f"AND {_COMMENT_AUTHOR_ID_SQL} NOT IN ({placeholders})"
+            )
+            community_params: list[Any] = list(author_ids)
+        elif author_ids:
+            placeholders = ",".join("?" for _ in author_ids)
+            community_where = (
+                "AND (COALESCE(TRIM(author_id), '') = '' OR "
                 f"{_COMMENT_AUTHOR_ID_SQL} NOT IN ({placeholders}))"
             )
+            community_params = list(author_ids)
+        elif anon_admin_author:
+            community_where = "AND COALESCE(TRIM(author_id), '') <> ''"
+            community_params = []
         else:
             community_where = ""
-            placeholders = ""
+            community_params = []
         community_total = conn.execute(
             f"SELECT COUNT(*) FROM comments WHERE post_id = ? {community_where}",
-            (post_id, *author_ids),
+            (post_id, *community_params),
         ).fetchone()[0]
         community_comments: list[tuple[Any, ...]] = []
         if comments_limit > 0:
@@ -1946,7 +2026,7 @@ def _collect_show_payload(
                 ORDER BY created_at, comment_id
                 LIMIT ?
                 """,
-                (post_id, *author_ids, min_comment_chars, comments_limit),
+                (post_id, *community_params, min_comment_chars, comments_limit),
             ).fetchall()
         # Explicitly requested ids are always loaded for THIS parent post only,
         # regardless of the standard window or the community length filter.
@@ -1976,7 +2056,7 @@ def _collect_show_payload(
             comments_by_id[comment_id] = {
                 "comment_id": comment_id,
                 "text": text or "",
-                "author": name,
+                "author": _display_comment_author(name, author_name, is_author),
                 "created_at": created or "",
                 "is_author": is_author,
                 "evidence_role": "author" if is_author else "community",
@@ -2303,7 +2383,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--scope",
         choices=["ai"],
         default="ai",
-        help="Expert scope; only ai (22 tech/tech_business experts) is supported",
+        help="Expert scope; only ai (21 tech/tech_business experts) is supported",
     )
     matrix_map.add_argument(
         "--domain",
@@ -2325,7 +2405,7 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["default", "ai"],
         help=(
             "Unified search scope: default = visual + video_hub + owner lessons "
-            "(with lessons TOC); ai = all 22 tech/tech_business AI experts"
+            "(with lessons TOC); ai = all 21 tech/tech_business AI experts"
         ),
     )
     search.add_argument("--author", default=None, help="VideoHub filter: original author substring (case-insensitive)")
@@ -2361,7 +2441,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--scope",
         choices=["default", "ai"],
         help=(
-            "default = visual experts; ai = all 22 tech/tech_business AI experts; "
+            "default = visual experts; ai = all 21 tech/tech_business AI experts; "
             "mutually exclusive with --experts and --group"
         ),
     )

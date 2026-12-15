@@ -318,7 +318,7 @@ def test_expert_groups_are_disjoint_11_11_5():
     assert list(AGENT_CONTEXT_EXPERT_GROUPS) == ["tech", "tech_business", "visual"]
     assert {name: len(ids) for name, ids in AGENT_CONTEXT_EXPERT_GROUPS.items()} == {
         "tech": 11,
-        "tech_business": 11,
+        "tech_business": 10,
         "visual": 5,
     }
 
@@ -327,14 +327,15 @@ def test_expert_groups_are_disjoint_11_11_5():
         for expert_ids in AGENT_CONTEXT_EXPERT_GROUPS.values()
         for expert_id in expert_ids
     ]
-    assert len(all_ids) == len(set(all_ids)) == 27
+    assert len(all_ids) == len(set(all_ids)) == 26
     assert all(len(groups_for_expert(expert_id)) == 1 for expert_id in all_ids)
     assert groups_for_expert("refat") == ["tech_business"]
     assert groups_for_expert("mkarpov") == []
+    assert groups_for_expert("vlad_kooklev") == []
 
     ai_ids = resolve_expert_scope("ai")
-    assert len(ai_ids) == 22
-    assert len(set(ai_ids)) == 22
+    assert len(ai_ids) == 21
+    assert len(set(ai_ids)) == 21
     assert ai_ids == [
         *resolve_expert_group("tech"),
         *resolve_expert_group("tech_business"),
@@ -756,8 +757,14 @@ def test_verified_personal_author_comment_is_author(scout, show_conn):
         "ostrikov",
         "llm_under_hood",
         "rodion_mostovoy",
+        "ai_architect",
+        "strangedalle",
+        "cgevent",
     }
     assert verified_personal_author_ids("llm_under_hood") == ("65341407",)
+    assert verified_personal_author_ids("ai_architect") == ("1045450",)
+    assert verified_personal_author_ids("strangedalle") == ("4713",)
+    assert verified_personal_author_ids("cgevent") == ("8864669953",)
     assert verified_personal_author_ids("unknown_expert") == ()
 
     show_conn.execute(
@@ -784,6 +791,148 @@ def test_verified_personal_author_comment_is_author(scout, show_conn):
     assert item["community_total"] == 1
     assert item["community_returned"] == 1
     assert item["community_omitted"] == 0
+
+
+def test_verified_personal_authors_evidence_and_sql_parity_against_dev_corpus(scout):
+    from src.expert_comment_authors import VERIFIED_PERSONAL_AUTHORS, is_author_comment
+
+    db_path = BACKEND_DIR / "data" / "experts.db"
+    if not db_path.exists():
+        pytest.skip("dev corpus is not available")
+
+    with scout._connect(db_path) as conn:
+        for expert_id, info in VERIFIED_PERSONAL_AUTHORS.items():
+            key_expert, raw_msg_id = info["evidence_source_key"].split(":")
+            assert key_expert == expert_id
+            row = conn.execute(
+                """
+                SELECT p.author_id, p.channel_id, c.author_id, c.comment_text
+                FROM comments c JOIN posts p ON c.post_id = p.post_id
+                WHERE p.expert_id = ? AND p.telegram_message_id = ? AND c.comment_id = ?
+                """,
+                (expert_id, int(raw_msg_id), info["evidence_comment_id"]),
+            ).fetchone()
+            assert row is not None, f"missing evidence row for {expert_id}"
+            p_aid, p_cid, c_aid, c_text = row
+            assert c_aid in info["author_ids"]
+            assert info["evidence_note"] in (c_text or "")
+            assert is_author_comment(expert_id, c_aid, p_aid, p_cid) is True
+
+            sql_cond, sql_params = scout._author_only_sql([expert_id])
+            sql_cnt = conn.execute(
+                f"""
+                SELECT COUNT(*) FROM comments c JOIN posts p ON c.post_id = p.post_id
+                WHERE p.expert_id = ? AND ({sql_cond})
+                """,
+                [expert_id, *sql_params],
+            ).fetchone()[0]
+            py_rows = conn.execute(
+                """
+                SELECT c.author_id, p.author_id, p.channel_id
+                FROM comments c JOIN posts p ON c.post_id = p.post_id
+                WHERE p.expert_id = ?
+                """,
+                (expert_id,),
+            ).fetchall()
+            py_cnt = sum(
+                1 for ca, pa, pc in py_rows if is_author_comment(expert_id, ca, pa, pc)
+            )
+            assert sql_cnt == py_cnt > 0
+
+
+def test_anonymous_admin_author_allowlist_show_and_fail_closed(scout, show_conn):
+    from src.expert_comment_authors import allows_anonymous_admin_author
+
+    assert allows_anonymous_admin_author("deksden_notes") is True
+    assert allows_anonymous_admin_author("doronin") is True
+    assert allows_anonymous_admin_author("unknown_expert") is False
+
+    # Allowlisted solo-author channel: NULL/blank author_id is treated as author
+    # and never hidden by min_comment_chars; community replies remain separate.
+    show_conn.execute(
+        "INSERT INTO posts (post_id, expert_id, telegram_message_id, channel_username,"
+        " channel_id, created_at, author_name, author_id, message_text)"
+        " VALUES (41, 'deksden_notes', 100, 'deksden_notes', '2702473127',"
+        " '2026-12-10 10:00:00', 'DEKSDEN notes', 'channel2702473127', 'post text')"
+    )
+    show_conn.execute(
+        "INSERT INTO comments VALUES (410, 41, 'да', NULL, 'Unknown', '2026-12-10 11:00:00')"
+    )
+    show_conn.execute(
+        "INSERT INTO comments VALUES (411, 41, 'short', '999', 'Reader', '2026-12-10 11:05:00')"
+    )
+    show_conn.execute(
+        "INSERT INTO comments VALUES (412, 41, 'long community comment text over twenty chars',"
+        " '998', 'Reader 2', '2026-12-10 11:10:00')"
+    )
+    item = scout._collect_show_payload(
+        show_conn, ["deksden_notes:100"], comments_limit=10, min_comment_chars=20
+    )[0]
+    by_id = {c["comment_id"]: c for c in item["comments"]}
+    assert 410 in by_id and by_id[410]["is_author"] is True
+    assert by_id[410]["evidence_role"] == "author"
+    assert by_id[410]["author"] == "DEKSDEN notes"
+    assert 411 not in by_id  # short community hidden
+    assert 412 in by_id and by_id[412]["is_author"] is False
+    assert item["community_total"] == 2
+    assert item["community_returned"] == 1
+    assert item["community_omitted"] == 1
+
+    # Non-allowlisted channel stays fail-closed: NULL author_id is community.
+    show_conn.execute(
+        "INSERT INTO posts (post_id, expert_id, telegram_message_id, channel_username,"
+        " channel_id, created_at, author_name, author_id, message_text)"
+        " VALUES (42, 'unlisted_channel', 200, 'unlisted', '77777',"
+        " '2026-12-10 10:00:00', 'Unlisted', 'channel77777', 'post text')"
+    )
+    show_conn.execute(
+        "INSERT INTO comments VALUES (420, 42, 'anon reply text long enough', NULL,"
+        " 'Unknown', '2026-12-10 11:00:00')"
+    )
+    unlisted = scout._collect_show_payload(show_conn, ["unlisted_channel:200"], 10)[0]
+    assert unlisted["comments"][0]["is_author"] is False
+    assert unlisted["comments"][0]["evidence_role"] == "community"
+    assert unlisted["comments"][0]["author"] == "Unknown"
+    assert unlisted["community_total"] == 1
+
+
+def test_all_26_telegram_channels_have_author_coverage_and_sql_parity(scout):
+    from src.expert_comment_authors import is_author_comment
+    from src.expert_groups import AGENT_CONTEXT_EXPERT_GROUPS
+
+    db_path = BACKEND_DIR / "data" / "experts.db"
+    if not db_path.exists():
+        pytest.skip("dev corpus is not available")
+
+    all_tg = [
+        eid
+        for ids in AGENT_CONTEXT_EXPERT_GROUPS.values()
+        for eid in ids
+    ]
+    with scout._connect(db_path) as conn:
+        for expert_id in all_tg:
+            sql_cond, sql_params = scout._author_only_sql([expert_id])
+            sql_cnt = conn.execute(
+                f"""
+                SELECT COUNT(*) FROM comments c JOIN posts p ON c.post_id = p.post_id
+                WHERE p.expert_id = ? AND ({sql_cond})
+                """,
+                [expert_id, *sql_params],
+            ).fetchone()[0]
+            py_rows = conn.execute(
+                """
+                SELECT c.author_id, p.author_id, p.channel_id
+                FROM comments c JOIN posts p ON c.post_id = p.post_id
+                WHERE p.expert_id = ?
+                """,
+                (expert_id,),
+            ).fetchall()
+            py_cnt = sum(
+                1 for ca, pa, pc in py_rows if is_author_comment(expert_id, ca, pa, pc)
+            )
+            assert sql_cnt == py_cnt > 0, (
+                f"{expert_id}: sql={sql_cnt}, py={py_cnt}"
+            )
 
 
 def test_min_comment_chars_keeps_short_author_reply(scout, show_conn):
@@ -1071,7 +1220,7 @@ def test_search_scope_parser_accepts_default_and_ai(scout):
 
 @pytest.fixture()
 def ai_corpus(scout):
-    """In-memory corpus with the 22 AI experts plus visual/video_hub decoys."""
+    """In-memory corpus with the 21 AI experts plus visual/video_hub decoys."""
     from src.expert_groups import AGENT_CONTEXT_EXPERT_GROUPS, resolve_expert_scope
 
     ai_experts = resolve_expert_scope("ai")
@@ -1115,7 +1264,7 @@ def ai_corpus(scout):
     return conn, ai_experts
 
 
-def test_ai_scope_search_uses_exactly_22_ai_experts_and_one_embedding(
+def test_ai_scope_search_uses_exactly_21_ai_experts_and_one_embedding(
     scout, ai_corpus, monkeypatch, capsys
 ):
     from src.expert_groups import AGENT_CONTEXT_EXPERT_GROUPS
@@ -1149,7 +1298,7 @@ def test_ai_scope_search_uses_exactly_22_ai_experts_and_one_embedding(
     assert scout.cmd_search(args) == 0
     payload = json.loads(capsys.readouterr().out)
 
-    assert embed_calls == ["agents"]  # exactly one embedding for all 22 experts
+    assert embed_calls == ["agents"]  # exactly one embedding for all 21 experts
     assert seen["fts"] == [ai_experts]
     assert seen["vector"] == [ai_experts]
     assert set(seen["fts"][0]) == set(ai_experts)
@@ -1158,7 +1307,7 @@ def test_ai_scope_search_uses_exactly_22_ai_experts_and_one_embedding(
 
     assert payload["scope"] == "ai"
     assert payload["status"] == "completed"
-    assert payload["expert_count"] == 22
+    assert payload["expert_count"] == 21
     assert payload["data_as_of"] == "2026-05-01 12:00:00"
     assert payload["warnings"] == []
     assert payload["candidate_pool_size"] == 1
@@ -1171,7 +1320,7 @@ def test_ai_scope_search_uses_exactly_22_ai_experts_and_one_embedding(
     )
     assert scout.cmd_search(args) == 0
     text = capsys.readouterr().out
-    assert "# scope=ai data_as_of=2026-05-01 12:00:00 expert_count=22" in text
+    assert "# scope=ai data_as_of=2026-05-01 12:00:00 expert_count=21" in text
     assert "# candidates=1 offset=0 next_cursor=None" in text
     assert "- refat:101" in text
 
@@ -1205,7 +1354,7 @@ def test_ai_scope_search_warns_about_missing_experts(
     payload = json.loads(capsys.readouterr().out)
 
     assert payload["status"] == "partial"
-    assert payload["expert_count"] == 21
+    assert payload["expert_count"] == 20
     assert payload["warnings"][0] == f"unknown_experts: {missing}"
 
 
@@ -1240,6 +1389,8 @@ def _assert_no_visual_leak(raw: str) -> None:
 
 
 def test_matrix_map_navigation_is_bounded_and_ai_only(scout, capsys):
+    if not scout._matrix_path(BACKEND_DIR).exists():
+        pytest.skip("local knowledge_matrix.json is not available")
     assert scout.main(["matrix_map", "--scope", "ai", "--json"]) == 0
     raw = capsys.readouterr().out
 
@@ -1248,8 +1399,10 @@ def test_matrix_map_navigation_is_bounded_and_ai_only(scout, capsys):
     assert payload["status"] == "completed"
     assert payload["scope"] == "ai"
     assert payload["purpose"] == "navigation_only_not_evidence"
-    assert payload["cell_count"] == 51
+    assert payload["matrix_as_of"] == "2026-09-15"
+    assert payload["cell_count"] == 50
     assert payload["domains"]
+    assert "vlad_kooklev" not in raw
     _assert_no_visual_leak(raw)
 
     from src.expert_groups import resolve_expert_scope
@@ -1278,6 +1431,8 @@ def test_matrix_map_navigation_is_bounded_and_ai_only(scout, capsys):
 
 
 def test_matrix_map_domain_view_exposes_agent_ops_cells(scout, capsys):
+    if not scout._matrix_path(BACKEND_DIR).exists():
+        pytest.skip("local knowledge_matrix.json is not available")
     assert scout.main(["matrix_map", "--domain", "agent_ops", "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
 
@@ -1307,14 +1462,96 @@ def test_matrix_map_degrades_when_matrix_file_is_missing(
     assert payload["status"] == "partial"
     assert payload["scope"] == "ai"
     assert payload["purpose"] == "navigation_only_not_evidence"
+    assert payload["matrix_as_of"] is None
     assert "matrix_unavailable" in payload["warnings"]
     assert payload["domains"] == []
 
     assert scout.main(["matrix_map", "--domain", "agent_ops", "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["status"] == "partial"
+    assert payload["matrix_as_of"] is None
     assert "matrix_unavailable" in payload["warnings"]
     assert payload["cells"] == []
+
+
+def test_matrix_map_synthetic_exposes_matrix_as_of_and_filters_ai_scope(
+    scout, monkeypatch, capsys, tmp_path
+):
+    matrix = tmp_path / "knowledge_matrix.json"
+    matrix.write_text(
+        json.dumps(
+            {
+                "created_at": "2026-09-15T16:27:37.004635+00:00",
+                "cells": [
+                    {
+                        "matrix_cell_id": "agent_ops/evals",
+                        "domain_id": "agent_ops",
+                        "subdomain_id": "evals",
+                        "subdomain_name": "Agent Evals",
+                        "query_intent_ids": ["eval_harness"],
+                        "contributors": [
+                            {"expert_id": "ai_architect", "source_role": "primary"},
+                            {"expert_id": "vlad_kooklev", "source_role": "primary"},
+                            {"expert_id": "strangedalle", "source_role": "primary"},
+                            {"expert_id": "refat", "source_role": "supporting"},
+                        ],
+                    },
+                    {
+                        "matrix_cell_id": "creative_multimodal/video",
+                        "domain_id": "creative_multimodal",
+                        "subdomain_id": "video",
+                        "subdomain_name": "Video",
+                        "query_intent_ids": ["video_gen"],
+                        "contributors": [
+                            {"expert_id": "acidcrunch", "source_role": "primary"},
+                        ],
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(scout, "_matrix_path", lambda backend_dir: matrix)
+    monkeypatch.setattr(
+        scout, "_matrix_corpus_data_as_of", lambda *a, **kw: "2026-12-14 10:24:45"
+    )
+
+    assert scout.main(["matrix_map", "--scope", "ai", "--json"]) == 0
+    raw = capsys.readouterr().out
+    assert len(raw.encode("utf-8")) <= 6144
+    payload = json.loads(raw)
+    assert payload["status"] == "completed"
+    assert payload["matrix_as_of"] == "2026-09-15"
+    assert payload["corpus_data_as_of"] == "2026-12-14 10:24:45"
+    assert payload["cell_count"] == 1
+    assert payload["domains"] == [
+        {
+            "domain_id": "agent_ops",
+            "subdomains": ["evals"],
+            "primary_experts": ["ai_architect"],
+            "supporting_experts": ["refat"],
+        }
+    ]
+    assert "vlad_kooklev" not in raw
+    _assert_no_visual_leak(raw)
+
+    assert scout.main(["matrix_map", "--domain", "agent_ops", "--json"]) == 0
+    detail = json.loads(capsys.readouterr().out)
+    assert detail["status"] == "completed"
+    assert detail["matrix_as_of"] == "2026-09-15"
+    assert detail["cell_count"] == 1
+    assert detail["cells"][0]["primary_experts"] == ["ai_architect"]
+    assert detail["cells"][0]["supporting_experts"] == ["refat"]
+
+
+def test_expanded_ai_compound_synonyms_cover_en_and_ru_pairs(scout):
+    assert '"вайб кодинг"' in scout._expand_fts_query("вайбкодинг")
+    assert "вайбкодинг" in scout._expand_fts_query("вайб кодинг")
+    assert '"open router"' in scout._expand_fts_query("openrouter")
+    assert "openrouter" in scout._expand_fts_query("open-router")
+    assert '"файн тюнинг"' in scout._expand_fts_query("файнтюнинг")
+    assert '"саб агент"' in scout._expand_fts_query("сабагент")
+    assert '"суб агент"' in scout._expand_fts_query("субагент")
 
 
 def test_matrix_map_degrades_on_broken_json(scout, monkeypatch, capsys, tmp_path):
