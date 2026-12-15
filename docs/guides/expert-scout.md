@@ -121,7 +121,10 @@ scripts/install_expert_scout_skill.sh --with-shim  # + Mac-мостик
   авто-починке цитат сохраняется тот же профиль (`--agent znakhar`), поэтому
   досыл не переключается на Скаута. Артефакты прогона — та же структура
   (`question.txt`, `events.jsonl`, `answer.md`, `integrity.json`).
-- **Профиль агента:** `.opencode/agents/znakhar.md`. Allowlist плагина —
+- **Профиль агента:** `.opencode/agents/znakhar.md` (для 1 или нескольких явно
+  названных экспертов агент дополнительно делает `digest` по свежим постам
+  каждого эксперта, чтобы не пропускать свежие развороты и грабли, и не даёт
+  крупному каналу вытеснить остальных). Allowlist плагина —
   `.opencode/lib/expert-scout-args.mjs`: разрешены только `expert-scout` и
   `znakhar`, wildcard (`*`) и любой другой агент отклоняются fail-closed;
   контракт проверяется `node --test .opencode/lib/expert-scout-args.test.mjs`.
