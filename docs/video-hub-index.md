@@ -81,6 +81,8 @@
 
 | YouTube ID | Название | Сегментов | Опубликовано |
 |---|---|---:|---|
+| `YAv8iHnHH2E` | Remaking Iman Gadzhi's $20,000 Higgsfield Ad for Under $100 | 22 | 2026-11-30 |
+| `OQJICwScKtQ` | Make Your AI Videos Look Like Higgsfield (Full Cinematic Workflow) | 17 | 2026-11-06 |
 | `2YsMcM2tZTs` | How to Make AI Anime Like a PRO (ft. Aiden Guo) | 20 | 2026-11-02 |
 | `8TEOTQ7R7q0` | Remaking a $500M Horror Movie as an AI Short Film | 40 | 2026-10-15 |
 | `mbEo8tn2BZA` | I Tried The Viral AI Music Video Trend (I Show Every Prompt) | 26 | 2026-09-25 |
@@ -90,10 +92,11 @@
 
 | YouTube ID | Название | Сегментов | Опубликовано |
 |---|---|---:|---|
+| `9l8LCZBDaiE` | How to Make Animated Cartoon Videos with AI (Full Guide) | 21 | 2026-11-22 |
 | `xZx5940qoKE` | How to Storyboard Realistic AI Videos with Google Flow | 38 | 2026-10-02 |
 | `y8PJ3B38S2o` | 9 FREE Prompts to Make AI Videos that Look Real (Cinematic AI) | 17 | 2026-09-25 |
 | `H8WDehuVams` | How to Create Realistic AI Avatars (Full Guide) | 25 | 2026-09-24 |
 | `0d8pqU8JRrY` | How to Make 3D Animations With GPT 6 Astra (No Blender Needed) | 38 | 2026-09-19 |
 | `2b3Z4rW5VJc` | STOP Wasting Credits & Master Seedance 2.5 | 11 | 2026-08-21 |
 
-Итого: **42** видео, **1003** сегментов.
+Итого: **45** видео, **1063** сегментов.
