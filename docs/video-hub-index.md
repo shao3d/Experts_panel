@@ -16,6 +16,7 @@
 
 | YouTube ID | Название | Сегментов | Опубликовано |
 |---|---|---:|---|
+| `LIqWU3rOiE4` | Google Omni 1.2 Can Make Two AI Characters Talk. Here's How | 12 | 2026-11-16 |
 | `6dNnvhoR3YY` | I Tested 3 AI Video Generators: Which One Has the Best Character Consistency? | 16 | 2026-05-26 |
 
 ## Bla Bla about AI
@@ -95,4 +96,4 @@
 | `0d8pqU8JRrY` | How to Make 3D Animations With GPT 6 Astra (No Blender Needed) | 38 | 2026-09-19 |
 | `2b3Z4rW5VJc` | STOP Wasting Credits & Master Seedance 2.5 | 11 | 2026-08-21 |
 
-Итого: **41** видео, **991** сегментов.
+Итого: **42** видео, **1003** сегментов.
