@@ -111,7 +111,15 @@ def test_mcp_reuses_schema_and_rejects_invalid_calls_without_corpus_access():
     tool = results[1]["tools"][0]
     assert tool["name"] == "scout"
     assert tool["inputSchema"]["properties"]["command"]["enum"] == [
-        "experts", "videos", "search", "lesson_search", "digest", "show"
+        "experts",
+        "videos",
+        "lessons",
+        "search",
+        "comment_search",
+        "lesson_search",
+        "digest",
+        "show",
+        "matrix_map",
     ]
     assert results[2]["isError"] and results[3]["isError"]
 
