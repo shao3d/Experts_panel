@@ -1,7 +1,7 @@
 # Experts Panel operations
 
 Status: Active
-Last updated: 2026-12-15
+Last updated: 2026-12-20
 
 > **Состояние на 2026-11-28.** Панель нигде не развёрнута. `oracle-work`
 > терминирован OCI 28 октября, `82.70.251.73` мёртв, а
@@ -13,7 +13,7 @@ Last updated: 2026-12-15
 > Push в `main` больше не запускает деплой: `.github/workflows/deploy-oracle.yml`
 > переведён в ручной режим (`workflow_dispatch`) до появления нового хоста.
 
-## Текущая схема на aspire (2026-12-15)
+## Текущая схема на aspire (2026-12-20)
 
 Основной рабочий чекаут и единственный корпус: `/srv/bh/Experts_panel` на
 `aspire`. Разработка, обновление Telegram-каналов (`visual` и 21 ИИ), коммиты и
@@ -27,9 +27,9 @@ Last updated: 2026-12-15
 | Знахарь по 21 ИИ-каналу (`tech` + `tech_business`, `scope="ai"`) | **работает** | с Мака `znakhar "<вопрос>"` → на `aspire` `/usr/local/bin/znakhar` |
 | Telegram-синк визуалов (`--scope visual`) | **работает** | `sync_channel_multi_expert.py --scope visual` + `embed_posts.py --continuous` (без drift) |
 | Telegram-синк 21 ИИ-канала (`tech` + `tech_business`) | **работает** | после снимка `bh-db-snapshot.service`: `sync_channel_multi_expert.py --scope tech` + `--scope tech_business` + `embed_posts.py --continuous` (без drift; триггеры `comments_fts` индексируют комментарии автоматически) |
-| VideoHub ingest | **работает** | `bh-ingest check/fetch/stage1`, артефакты в `output/video_ingest/<id>` |
-| Импорт видео в корпус | **работает** | `import_video_json.py` + `embed_posts.py --continuous` |
-| Визуальная матрица (Video Matrix) | **работает** | `bh-ingest matrix`, затем `bh-matrix-merge.py`; рабочий файл не перезаписывается |
+| VideoHub ingest | **работает** | протокол `.agents/skills/videohub-dsh-worker/SKILL.md` (`Neon High` + `/usr/local/bin/dsh-worker` на `opencode-go/deepseek-v4.1-flash`) или `bh-ingest check/fetch/stage1`; артефакты в `output/video_ingest/<id>` |
+| Импорт видео в корпус | **работает** | `import_video_json.py` + `embed_posts.py --continuous --receipt ...` |
+| Визуальная матрица (Video Matrix) | **работает** | `/usr/local/bin/bh-matrix-merge.py --video-id <id> --apply` (полный `bh-ingest matrix` пишет только копию для инспекции; рабочий файл не перезаписывается) |
 | Онбординг нового визуального TG-эксперта | **работает** | лёгкий гейт через Скаут + `creative_multimodal` → `scripts/add_new_expert.sh` → добавить в `backend/src/expert_groups.py` (`visual`) → `embed_posts.py --continuous` |
 | Drift-анализ комментариев | **заморожено** | не используется (Знахарь ищет напрямую по `comments_fts`, `025_comments_fts.sql`) |
 | Пересборка большой Expert Admission Matrix | **заморожено** | исторический снимок `knowledge_matrix.json` используется Знахарем read-only как навигация (`matrix_map`) |
@@ -70,7 +70,8 @@ Production checkout `app` вручную не редактируется.
 > **2026-11-28:** раздел описывает прежний контейнер `panel`. Сейчас Reddit
 > Search не развёрнут; оставлено для будущего production-хоста.
 > Интерактивный `dsh` CLI при этом установлен на `aspire`
-> (`dsh --profile dsh-tui`, CommandCode / DeepSeek V4.1 Flash), но Reddit
+> (а headless-воркер `/usr/local/bin/dsh-worker` используется в VideoHub ingest
+> на `opencode-go/deepseek-v4.1-flash`, с бэкапом `commandcode`), но Reddit
 > Search он не включает: hosted API по-прежнему отсутствует.
 
 Все Reddit-роли (формулировка запроса, Scout-план, answerability-судья,
@@ -216,6 +217,23 @@ backend/.venv/bin/python backend/scripts/embed_posts.py --continuous
   настроены в `backend/.env` (сессия: `backend/data/telegram_fetcher.session`, 0600).
 - Историческая команда `update_production_db.sh --scope visual` не выполняется:
   production-хоста и каталога `/home/ubuntu/apps/experts-panel` нет.
+
+## Scoped update: `обнови базу по ИИ` (Знахарь)
+
+Регулярное обновление 21 ИИ-канала (`tech` + `tech_business`) на рабочей БД
+`aspire` (рекомендуемый ритм — раз в 2–4 недели, только по явной команде
+владельца и после свежего снимка БД):
+
+```bash
+cd /srv/bh/Experts_panel
+sqlite3 backend/data/experts.db ".backup 'backend/data/backups/manual_$(date +%Y%m%d_%H%M%S).db'"
+backend/.venv/bin/python backend/sync_channel_multi_expert.py --scope tech
+backend/.venv/bin/python backend/sync_channel_multi_expert.py --scope tech_business
+backend/.venv/bin/python backend/scripts/embed_posts.py --continuous
+```
+
+- Drift-анализ комментариев отключён; триггеры `comments_fts` индексируют новые
+  комментарии автоматически при синке.
 
 ## Health и rollback (историческая процедура)
 

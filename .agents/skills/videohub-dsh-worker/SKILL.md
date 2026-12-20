@@ -16,8 +16,8 @@ description: Full-cycle workflow protocol on aspire where Gemini 4 Neon High act
 - Регулярное обновление существующих TG-визуалов («обнови базу по визуалам») → чисто скриптовый шаг из `AGENTS.md` (`sync_channel_multi_expert.py --scope visual` + `embed_posts.py --continuous`, после снимка БД и явной команды владельца), `dsh-worker` не нужен.
 
 Профильные SSOT (не дублируем, сверяемся с ними):
-- Ингест и текущая очередь: `docs/plans/2026-11-30-videohub-ingest-continuation-starter.md`
-- Операторская процедура VideoHub: `docs/guides/video-hub-operator.md`
+- Операторская процедура VideoHub (Stage 1/2, WARP, грабли, финализация): `docs/guides/video-hub-operator.md`
+- Архитектура и контракт VideoHub: `docs/architecture/video-hub-service.md`
 - Доктрина гейта и маржинальной ценности: `docs/architecture/expert-admission-control.md` (§16)
 - Добавление визуальных TG-экспертов: `docs/guides/add-expert.md`
 
@@ -30,7 +30,7 @@ description: Full-cycle workflow protocol on aspire where Gemini 4 Neon High act
 | **A. Разведка (`0.0a`)** | «Посмотри этот ролик» (одиночный URL/ID) или «посмотри, что нового на канале / по всем каналам / оцени нового YouTube-автора» | Для ролика: `video_hub_index.py --check <id>` + метаданные `yt-dlp`. Для каналов: `channel_audit.py` (RSS, при >15 видео за окно — `--ytdlp`). **Не отсеивает практические ролики по заголовку!** Утверждает список с владельцем (Чекпоинт №1) | *Одиночный ролик / малый список:* идёт сразу в Контур B. *Большой дамп (новый канал 30+ видео или скан 5+ каналов):* первичный форматный триаж (отделить ТОЛЬКО явные Shorts <2 мин / шоурилы / клипы / оффтопик; все практические ролики, включая знакомые темы, оставляет в пробации) | `--mode read-only` |
 | **B. Пробация (`0.0b`)** | «Выбери самые нужные видео в базу / проверь, стоит ли брать» | Добывает субтитры (или быстрый ASR через WARP без туннеля; при `screen_blind_risk: high` — выдёргивает 6–10 кадров `ffmpeg`), **сам гоняет `expert-scout`**, читает **полные** ответы Скаута, проверяет повторяющиеся темы по **4 осям новизны** (действие / условия / конкретика / апгрейд), выбирает `scope_range_s`, ранжирует по ценности, пишет `PROBE_REPORT` и несёт владельцу на «ок» (Чекпоинт №2) | **Строго 1 видео на 1 вызов** (макс. 2, если оба <10 мин): хронологический сканер транскрипта (каждые 2–3 мин) — выписывает ВСЕ конкретные механики, цифры, workarounds, скрытые жемчужины в знакомых темах, `screen_blind_risk` с таймкодами, альтернативные написания (`21x9`/`21:9`) и узкие RU/EN вопросы для Скаута | `--mode read-only` |
 | **C. Новый TG-эксперт** | «Оцени этого TG-эксперта / стоит ли добавить в visual?» | Выборочно сверяет 5–10 опорных постов в JSON, **сам гоняет `expert-scout`**, готовит вердикт владельцу; после «ок» сам импортирует (`add_new_expert.sh` без drift, `expert_groups.py`, `current-expert-roster.md`, `embed_posts.py`) | Читает тяжёлый JSON-экспорт TG-канала: считает долю практики vs шума, раскладывает сильные посты по 14 ячейкам `creative_multimodal/...` (с `post_id`/датами/цитатами) и готовит 5–8 вопросов для Скаута | `--mode read-only` |
-| **D. Ингест видео** | «Втягивай ролик `<id>` (full / scoped)» | Дубль-чек, подтверждение scoped, WARP-скачивание, `ffmpeg`-резка + `ffprobe`, Stage 1, **визуальная ревизия каждого чанка (3–5 кадров глазами)**, combine, `audit_frames.py`, import, embed, `admission_log.json`, `bh-matrix-merge.py`, индекс, guard-тесты, контрольный `expert-scout`, уборка `/tmp/<id>_ingest`, доки | **Строго Stage 2 по 1 чанку за вызов:** `slice_transcript.py`, просмотр sheets и 1080p кадров через `read_image` (+ временный PIL-кроп мелких UI-цифр), запись `chunks/chunk_NN/segments.json`, прогон `check_segments.py`, правки по замечаниям ревизора | `--mode workspace-write --cwd /tmp/<id>_ingest` *(репо защищено песочницей ОС!)* |
+| **D. Ингест видео** | «Втягивай ролик `<id>` (full / scoped)» | Дубль-чек, подтверждение scoped, WARP-скачивание, `ffmpeg`-резка + `ffprobe`, Stage 1, **визуальная ревизия каждого чанка (3–5 кадров глазами)**, combine, `audit_frames.py`, import, embed, `admission_log.json`, `bh-matrix-merge.py`, индекс, guard-тесты, контрольный `expert-scout`, уборка `/tmp/<id>_ingest`, доки | **Строго Stage 2 по 1 чанку за вызов:** `slice_transcript.py`, просмотр sheets и 14–22 ключевых 1080p кадров через `read_image`, запись `chunks/chunk_NN/segments.json`, прогон `check_segments.py`, правки по замечаниям ревизора | `--mode workspace-write --cwd /tmp/<id>_ingest` *(репо защищено песочницей ОС!)* |
 | **E. Аудит / ремонт** | «Перепроверь / почини уже размеченный ролик `<id>`» | Перепроверяет находки глазами по кадрам/ASR, решает что чинить; после правок в `chunk_NN` сам делает combine, `audit_frames.py`, re-import, embed, `bh-matrix-merge.py` | По 1 чанку сверяет `transcript.json` ↔ `segments.json` и кадры; при ремонте правит только этот один чанк | Поиск: `--mode read-only`. Правка: `--mode workspace-write --cwd /srv/bh/Experts_panel/output/video_ingest/<id>/chunks/chunk_NN` |
 
 ### Жёсткие запреты и технические предохранители (действуют во ВСЕХ контурах)
@@ -137,7 +137,7 @@ Stdout: одна компактная JSON-строка `{"ok", "exit_code", "se
    - запустить Stage 1 (`ingest_video.py ... --out /tmp/<id>_ingest --chunk-minutes 5 --asr-python /srv/bh/.venvs/asr/bin/python`).
 2. **Stage 2 по 1 чанку за вызов (`dsh-worker --mode workspace-write --cwd /tmp/<id>_ingest`, шаблон §4.3):**
    - Песочница ОС физически ограничивает запись каталогом `/tmp/<id>_ingest`.
-   - *Ограничение vision (подтверждено диагностикой):* `DeepSeek V4.1 Flash` точно читает 1080p UI и промпты через `read_image`, но на ультра-мелком шрифте (~8–10 px: цены на кнопках, мелкие подписи карточек) и тонких акцентах (active vs hover) может ошибаться. Воркеру разрешено делать временные PIL-кропы в `/tmp/<id>_ingest/_crops/` и удалять их до завершения, либо честно писать `[НА ЭКРАНЕ (неуверенно): ...]`.
+   - *Ограничение vision (подтверждено диагностикой):* `DeepSeek V4.1 Flash` точно читает 1080p UI и промпты через `read_image`, но на ультра-мелком шрифте (~8–10 px: цены на кнопках, мелкие подписи карточек) и тонких акцентах (active vs hover) может ошибаться. PIL на хосте не установлен — воркер читает прямо с 1080p и при сомнении честно пишет `[НА ЭКРАНЕ (неуверенно): ...]`, а `Neon High` перепроверяет спорные цифры глазами.
 3. **Жёсткая ревизия `Neon High` после КАЖДОГО чанка (не принимать на слово!):**
    - **Шаг 1 (механика):** сам прогони `check_segments.py /tmp/<id>_ingest/chunks/chunk_NN [--offset <start_s>]`; проверь сквозные `segment_id`, `scope`/`scope_range_s`, настоящий YouTube `published_at`, `duration_seconds` исходного полного видео (для scoped!), 100% `visual`, валидность `matrix_cells` из 14 ячеек, стык overlap без дублей и дословность EN `content` по `slice_transcript.py`.
    - **Шаг 2 (визуальный аудит глазами):** открой через `read_file` **3–5 ключевых 1080p кадров чанка** (где есть `[НА ЭКРАНЕ]`, промпты, настройки, цифры, мелкий UI, титры). Сверь, что таймкод и файл соответствуют реальному кадру, цифры/промпты/active-вкладки не выдуманы, `visual` не противоречит кадру.
@@ -235,8 +235,7 @@ Stdout: одна компактная JSON-строка `{"ok", "exit_code", "se
   /tmp/<VIDEO_ID>_ingest/chunks/<chunk_NN>/segments.json
 
 ОБЯЗАТЕЛЬНЫЕ ПРАВИЛА (доступны на чтение):
-- /srv/bh/Experts_panel/docs/plans/2026-11-30-videohub-ingest-continuation-starter.md (§§4.3, 5, 6)
-- /srv/bh/Experts_panel/docs/guides/video-hub-operator.md (раздел 0.3 и «Инструкции для разметки чанка»)
+- /srv/bh/Experts_panel/docs/guides/video-hub-operator.md (разделы 0.2–0.4 и «Инструкции для разметки чанка»)
 
 ВХОДНЫЕ ПАРАМЕТРЫ ВИДЕО И ЧАНКА:
 - video_id: <VIDEO_ID>

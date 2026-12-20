@@ -1,7 +1,7 @@
 # Adding New Videos (The "Video Hub" Pipeline)
 
 **Status:** Active
-**Last updated:** 2026-11-30
+**Last updated:** 2026-12-20
 **Scope:** VideoHub onboarding; query-time behavior is documented in `docs/architecture/video-hub-service.md`.
 **Хост: `aspire` (рабочий checkout); production DB больше нет**
 
@@ -36,9 +36,9 @@ backend/.venv/bin/python backend/scripts/video_hub_index.py --write
 
 После подтверждения `searchable` обнови Матрицу **через `bh-matrix-merge.py`**
 (НЕ перезаписывай рабочий файл полной пересборкой `build_video_matrix.py`) по шагу
-0.4 руководства оператора и обнови индекс видео по шагу 0.0. Импорт и индексация здесь относятся
-к staging; выпуск в production — отдельная операция по
-[operations](../operations.md).
+0.4 руководства оператора и обнови индекс видео по шагу 0.0. На `aspire` это
+единственный рабочий корпус (отдельной production DB нет; снимки делает
+`bh-db-snapshot.timer`, см. [operations](../operations.md)).
 
 При повторном заходе по тому же видео (пересегментация) добавь к импорту
 `--replace-video`: старые сегменты, найденные по каноническому URL, и их

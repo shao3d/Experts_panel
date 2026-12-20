@@ -19,7 +19,7 @@ other language are forbidden, including short technical notes and automatic
 progress messages. If you notice you wrote in another language, fix the text
 immediately and continue in Russian or English.)
 
-## Рабочее место и активный контур (обновлено 2026-12-15)
+## Рабочее место и активный контур (обновлено 2026-12-20)
 
 - **Основной и единственный рабочий хост:** `aspire:/srv/bh/Experts_panel` —
   здесь ведётся разработка, живут корпус `backend/data/experts.db`, CLI
@@ -36,7 +36,7 @@ immediately and continue in Russian or English.)
      `personal-lessons`; модель в `/usr/local/bin/expert-scout`) и **`znakhar`**
      (по умолчанию: 21 ИИ-канал `tech` + `tech_business`, `scope="ai"`,
      `matrix_map`, `comment_search`/`comments_fts`; модель в
-     `/usr/local/bin/znakhar`, обе на `deepseek-v4.1-flash#high`).
+     `/usr/local/bin/znakhar`, обе на `opencode-go/deepseek-v4.1-flash#high`).
   2. Обновление Telegram-каналов (`visual` и 21 ИИ `tech` + `tech_business`):
      только свежие посты, комментарии (триггеры `comments_fts` индексируют их
      автоматически) и эмбеддинги (`sync_channel_multi_expert.py` +
@@ -92,7 +92,7 @@ znakhar "<вопрос>"        # 21 ИИ/Tech & Business TG-канал (tech + 
 Под капотом: Mac-shim (`~/.local/bin/expert-scout` / `~/.local/bin/znakhar`) →
 SSH на `aspire` → `scripts/expert_scout.sh` (`scripts/znakhar.sh` передаёт
 `EXPERT_SCOUT_AGENT=znakhar`) → headless OpenCode (по умолчанию в скрипте
-GLM-5.3 Flash; на `aspire` — `deepseek-v4.1-flash#high`) → plugin tool `scout`
+GLM-5.3 Flash; на `aspire` — `opencode-go/deepseek-v4.1-flash#high`) → plugin tool `scout`
 → read-only хелпер `backend/scripts/expert_scout.py`. Профиль `sol`
 (Codex/MCP-адаптер) — только явное сравнение для `expert-scout` (для `znakhar`
 `sol` запрещён fail-closed).

@@ -1,7 +1,7 @@
 # Expert Admission Control
 
 **Status:** Active admission doctrine and matrix workflow
-**Last updated:** 2026-10-19
+**Last updated:** 2026-12-20
 **Haft context:** `prob-20260509-71223b41`, `sol-20260509-ae57b368`
 
 This document defines the decision process for admitting new Telegram experts

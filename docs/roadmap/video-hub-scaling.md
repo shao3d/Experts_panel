@@ -14,8 +14,11 @@ priority table and "Review fixes")
 `8TEOTQ7R7q0`, `2YsMcM2tZTs`, `RjVoaps99AA`, `r2K2ZvJio7I`, `tPiEPzy2JKU`,
 `LIqWU3rOiE4`, `OQJICwScKtQ`, `YAv8iHnHH2E`, `9l8LCZBDaiE`, `D8ad_CocAEQ`,
 `ytnkkdI7Buk`, `X7Uw_cWBpzs`, `v-r-SWMiRo4`, `FRukXPBqlNo`, `YlEPNZ8m_Kg`.
-Процедура ингеста и остаток отложенных JOEY-кандидатов — в
-[плане](../plans/2026-11-30-videohub-ingest-continuation-starter.md).
+Операторская процедура ингеста — в
+[руководстве оператора](../guides/video-hub-operator.md) и
+[`.agents/skills/videohub-dsh-worker/SKILL.md`](../../.agents/skills/videohub-dsh-worker/SKILL.md);
+история закрытой очереди и 3 отложенных JOEY-кандидата (`8g3Z1geC8BU`, `s5lhrzcRNqc`, `Sd1MpkDUNzo`) — в
+[архивном стартере](../archive/2026-11-30-videohub-ingest-continuation-starter.md).
 
 История выпуска 2026-10-04: **24 видео / 595 сегментов** после ремонта
 тройки MiMo; scoped visual data release завершён, production healthy.
@@ -89,9 +92,11 @@ RU (4 финалиста и «Claude Motion» — ещё и EN). Вердикт�
 JOEY, 2026-10-24: втянуты `r2UTG2ZyZTU` (15 сегментов, scoped 0–1174 с) и
 `ZkI0ffqr6-0` (10 сегментов, full); три ранее одобренных (`yb0RWQ0mbXg`,
 `Sd1MpkDUNzo`, `5HQwoEZ41G8`) отложены владельцем до отдельной команды.
-Разбор и журнал — в [плане](../plans/2026-10-24-joey-author-cleanup-starter.md).
-JOEY, 2026-11-30: втянут `yb0RWQ0mbXg` (24 сегмента, full, receipt `searchable`);
-`Sd1MpkDUNzo` и `5HQwoEZ41G8` остаются отложенными.
+Разбор и журнал — в [архивном плане](../archive/2026-10-24-joey-author-cleanup-starter.md).
+JOEY, 2026-11-30..2026-12-13: втянуты `yb0RWQ0mbXg` (24 сегмента, full),
+`5HQwoEZ41G8` (20 сегментов, full) и `r2K2ZvJio7I` (19 сегментов, scoped 351–995 с),
+все с receipts `searchable`; `Sd1MpkDUNzo`, `8g3Z1geC8BU` и `s5lhrzcRNqc`
+остаются отложенными.
 
 Волна уточнила вердикты прежних кандидатов (без инджеста): `3LekYT1rKoc` и
 `gr9fEEKrO5Y` теперь `ingest_scoped` (P3) вместо waitlist; `kOoC3yhUyDQ` подтверждён

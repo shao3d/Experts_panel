@@ -1,11 +1,12 @@
 # 🎥 Video Hub Operator Playbook
 
-> **Хост на 2026-11-28:** `aspire:/srv/bh/Experts_panel`. Панель не развёрнута;
-> ингест, Scout и видео-матрица работают. Скачивание — только через WARP.
+> **Хост на 2026-12-20:** `aspire:/srv/bh/Experts_panel` — единственный рабочий
+> корпус (`backend/data/experts.db`); отдельной веб-панели и production DB нет.
+> Ингест, Scout, Знахарь и Визуальная матрица работают. Скачивание медиа — через WARP.
 
 **Role:** Expert Digital Twin Creator
 **Status:** Active Workflow (scripted extraction + agent annotation and review)
-**Last updated:** 2026-10-24
+**Last updated:** 2026-12-20
 **Owner:** Project owner
 
 ---
@@ -20,47 +21,23 @@ Transform raw video content (YouTube/MP4) into source-backed segments and topics
 The preferred workflow combines scripted media extraction with agent annotation and source review. It is not an unattended LLM runner. Full details:
 `docs/architecture/video-hub-service.md` → "Automated Ingest Pipeline".
 
-### Модель для ведения онбординга
+### Модель и разделение ролей при онбординге
 
-Распределение ролей согласовано владельцем 2026-09-30:
+Актуальный рабочий протокол на `aspire` описан в
+[`.agents/skills/videohub-dsh-worker/SKILL.md`](../../.agents/skills/videohub-dsh-worker/SKILL.md):
 
-| Роль | Модель и reasoning | Ответственность |
+| Роль | Исполнитель на `aspire` | Ответственность |
 |---|---|---|
-| Ведущий агент | Astra Medium | Ценность видео, решение по overlap и scope, постановка задач, сверка полноты по исходникам, приёмка разметки Матрицы и итоговых ответов |
-| Технический исполнитель | Sol 6.1 low | Метаданные и подготовка материалов, черновой список тем с указателями на исходник, запуск разрешённых технических шагов и проверка их результатов |
-| Исполнитель фазы 6 | Sol 6.1 high | Подробный разбор назначенного чанка: речь и кадры, самостоятельные приёмы, точные экранные инструкции, `segments.json`, предложения `matrix_cells` и список неопределённостей |
+| Ведущий агент (Архитектор, Оркестратор, Ревизор) | Основная сессия (`Gemini 4 Neon High`) | Ценность видео, Scout-проверки overlap, согласование вердикта и `scope` с владельцем, Stage 1, визуальная приёмка каждого чанка по 1080p-кадрам, `--combine`, `audit_frames.py`, импорт, эмбеддинги, `bh-matrix-merge.py`, индекс и документация |
+| Черновой исполнитель Stage 2 и чтения транскриптов | `/usr/local/bin/dsh-worker` (`dsh --profile headless`, `opencode-go/deepseek-v4.1-flash`, `reasoningEffort: high`) | Хронологическая пробация транскриптов (`--mode read-only`) и разметка Stage 2 строго по 1 чанку за вызов в изолированной песочнице (`--mode workspace-write --cwd /tmp/<id>_ingest`) |
 
-Фаза 6 в обсуждении с владельцем соответствует **Stage 2 / шагу 0.3** ниже.
-Это организация работы агентов, а не новый автоматический LLM-runner.
-Ведущий создаёт двух исполнителей с явно заданными моделью и reasoning;
-не считать модель новой сессии автоматически выбранной Astra. Успех Sol в
-экзамене поиска не доказывает качество разметки видео. Первые результаты
-Sol high проверяются ведущим по исходному тексту и кадрам до расширения работы.
+Инварианты (не зависят от выбранной модели):
 
-Для следующей работы рассматривается Sol 6.1 high как ведущий, с xhigh для
-сложных разборов. Это рекомендация, а не проверенная эквивалентность Astra
-Medium: сравнение ведущих на одной задаче ещё не проведено. Модель текущего
-чата выбирает владелец; таблица выше описывает команду завершённого онбординга.
-
-Технический исполнитель не решает, какие полезные фрагменты отбросить.
-Исполнитель фазы 6 сохраняет самостоятельные инструкции даже внутри знакомой
-темы; спорные повторы и противоречия передаёт ведущему. Для задания ему нужны
-chunk, текст, sheets/native frames, offset исходного видео и выделенный диапазон
-`segment_id`. Нечитаемый экранный текст и отсутствие свидетельств отмечаются,
-а не восполняются по памяти. Разметка ячеек требует конкретных сегментов.
-
-Параллельная запись в один артефакт запрещена: исполнитель фазы 6 владеет только
-назначенным chunk JSON; технический исполнитель запускает combine/import лишь
-после приёмки ведущим. Каждый исполнитель учитывает чужие изменения и не
-откатывает их. При спорном качестве ведущий углубляет проверку по исходникам;
-сводка исполнителя не заменяет такую проверку. Делегирование не отменяет
-согласование владельцем вердикта ingest и отдельные правила релиза.
-
-Probe по существующему корпусу идёт через штатный Скаут; его текущая модель и
-режим описаны в [руководстве Скаута](expert-scout.md). Скачивание, нарезка,
-combine/import и пересборка Матрицы остаются скриптовыми шагами. ASR использует
-локальный faster-whisper (по умолчанию large-v3-turbo); это отдельная задача.
-MiMo из [анализа дрифта](drift-analysis.md) к онбордингу не подключена.
+- Параллельная запись в один артефакт запрещена; воркер никогда не запускает `expert-scout`, `import_video_json.py`, `embed_posts.py`, `bh-matrix-merge.py`, `--combine` и не пишет в `backend/data/experts.db` или git-файлы.
+- Воркер не решает, какие полезные фрагменты отбросить: самостоятельные приёмы сохраняются даже внутри знакомой темы; спорные повторы, противоречия и нечитаемые кадры передаются ведущему.
+- Сводка воркера **не заменяет** визуальную приёмку ведущим по реальным 1080p-кадрам и ASR.
+- Делегирование не отменяет согласование вердикта ingest с владельцем.
+- Probe по существующему корпусу идёт через штатный `/usr/local/bin/expert-scout` (актуальная модель и режим — в [руководстве Скаута](expert-scout.md)). Скачивание, нарезка, ASR (`faster-whisper large-v3-turbo`), combine/import и слияние Матрицы остаются скриптовыми шагами. Историческая схема команд 2026-09-30 сохранена в `docs/archive/`.
 
 ### 0.0 Duplicate check (MANDATORY)
 
@@ -105,7 +82,6 @@ canonicalised on import via `backend/src/utils/video_authors.py`; old rows are
 repaired with `backend/scripts/normalize_video_authors.py --dry-run|--apply`.
 A new video from a known channel still goes through 0.0 and 0.0b before ingest;
 the sweep only answers "what is on the channel vs what we have".
-at import time (0.4).
 
 ### 0.0b Knowledge-matrix gate (MANDATORY, механика: `docs/architecture/expert-admission-control.md` §16)
 
@@ -128,15 +104,23 @@ at import time (0.4).
    `ingest_scoped` / `waitlist` / `reject_*` + `decision_basis` (маппинг gap-тем
    на source_key) и `caveat` (version_lock / durable_share). Владелец
    утверждает вердикт до старта ingest.
-4. **Если `ingest_scoped`:** gap-диапазоны локализовать по vtt-таймкодам,
+4. **Если `ingest_scoped`:** gap-диапазоны локализовать по таймкодам,
    срезать один сплошной диапазон ffmpeg-ом на VM (overlap-вставка дешевле
-   второго offset), Stage 1/2 только на срезе. **Грабля:** таймкоды ASR —
-   относительно среза; при разметке сегментов прибавлять offset, иначе
-   deep-links будут вести не туда (`expert-admission-control.md` §16.3).
+   второго offset), Stage 1/2 только на срезе.
+   - **Не использовать `-c copy`:** оно привязывается к ближайшему keyframe
+     (сдвиг 2–8 с, рассинхрон A/V и серые кадры). Всегда резать с перекодировкой:
+     `ffmpeg -y -ss <start> -i video.mp4 -t <dur> -c:v libx264 -preset veryfast -crf 23 -an cut.mp4`
+     и `ffmpeg -y -ss <start> -i audio.m4a -t <dur> -c:a aac -b:a 128k cut.m4a`.
+   - **Грабля с offset и длительностью:** таймкоды ASR — относительно среза;
+     при разметке сегментов прибавляй `offset` к `timestamp_seconds` и `frames[].time_s`,
+     а в `video_metadata.duration_seconds` ставь длительность **исходного полного видео**
+     (через `ffprobe` по полному `video.mp4`, иначе `audit_frames.py` упадёт на последнем
+     сегменте; см. `expert-admission-control.md` §16.3).
 
-Свежий пример полного прогона (2026-10-24): `r2UTG2ZyZTU` (scoped 0–1174 с)
-и `ZkI0ffqr6-0` (full) — разбор и журнал в
-[плане](../plans/2026-10-24-joey-author-cleanup-starter.md).
+Исторические примеры полных прогонов: `r2UTG2ZyZTU` / `ZkI0ffqr6-0` (2026-10-24,
+[архивный план](../archive/2026-10-24-joey-author-cleanup-starter.md)),
+`yb0RWQ0mbXg` / `5HQwoEZ41G8` (2026-11-30,
+[архивный стартер](../archive/2026-11-30-videohub-ingest-continuation-starter.md)).
 
 Пример полного прогона: `OiULPvTJ-0E` (2026-09-20) — ядро overlap, вердикт
 `ingest_scoped`, импортировано 8 сегментов хвоста 10:25–19:42, gap-темы
@@ -162,21 +146,27 @@ panel/SSH traffic is untouched and only yt-dlp goes through WARP:
 warp-cli --accept-tos registration new
 warp-cli --accept-tos mode proxy
 warp-cli --accept-tos connect          # SOCKS5 on 127.0.0.1:40000
-# download (rate-limited per community advice; formats are often 50fps —
-# request 299/303/399, not just 137):
-yt-dlp --proxy socks5h://127.0.0.1:40000 --js-runtimes node:/usr/bin/node \
-  -r 5M -c -f "299/303/399/312/18/best" -o video.mp4 URL
-yt-dlp --proxy socks5h://127.0.0.1:40000 --js-runtimes node:/usr/bin/node \
-  -r 5M -c -f "140/251/249/bestaudio" -o audio.m4a URL
+# download (verified on aspire; --remote-components ejs:github solves n-sig):
+mkdir -p /tmp/<id>_ingest
+yt-dlp --proxy socks5h://127.0.0.1:40000 --js-runtimes "node:$(command -v node)" \
+  --remote-components ejs:github --retries 5 \
+  -f "137/299/303/399/312/18/best" -o "/tmp/<id>_ingest/video.%(ext)s" URL
+yt-dlp --proxy socks5h://127.0.0.1:40000 --js-runtimes "node:$(command -v node)" \
+  --remote-components ejs:github --retries 5 \
+  -f "140/251/249/bestaudio" -o "/tmp/<id>_ingest/audio.%(ext)s" URL
 ```
 
 Notes: `warp-cli` needs the global `--accept-tos` flag before the subcommand;
-proxy mode does not hijack the default route. The `bgutil-ytdlp-pot-provider`
+proxy mode does not hijack the default route. Do not re-register WARP while it works.
+YouTube `timedtext` auto-captions (`--write-auto-subs`) often return `HTTP 429`
+through WARP — for admission probing, either download audio via WARP and run local
+`asr_whisper.py --no-words`, or fetch captions via the Mac fallback tunnel.
+If `yt-dlp` saves `.webm` instead of `.mp4`/`.m4a`, pass the actual extension to `ingest_video.py`.
+The `bgutil-ytdlp-pot-provider`
 PO-token sidecar was tried and is NOT required with WARP (it even slows
 requests when its container cannot reach the proxy) — keep it disabled unless
-downloading without WARP. Old notes: keep `-r 5M` (faster rates trigger 403 on
-new videos) and avoid hard `[ext=mp4]` constraints (they fall back to blocked
-legacy clients).
+downloading without WARP. Old notes: avoid hard `[ext=mp4]` constraints (they fall back to blocked
+legacy clients); if rate-throttling triggers 403 on a fresh upload, add `-r 5M`.
 
 Fallback paths when WARP is unavailable (detail and commands —
 `docs/archive/2026-09-20-videohub-knowledge-matrix-proposal.md` §6.4a,
@@ -200,13 +190,14 @@ Fallback paths when WARP is unavailable (detail and commands —
 
 ```bash
 backend/.venv/bin/python backend/scripts/ingest_video.py \
-  --video /path/video.mp4 --audio /path/audio.m4a \
+  --video /tmp/<id>_ingest/video.mp4 --audio /tmp/<id>_ingest/audio.m4a \
   --video-id <youtube_id> --out /tmp/<id>_ingest \
-  --chunk-minutes 5
+  --chunk-minutes 5 --asr-python /srv/bh/.venvs/asr/bin/python
 ```
 
-- ASR: `backend/scripts/asr_whisper.py` (faster-whisper int8, CPU, glossary-biased, auto language).
-- Chunks: `chunks/chunk_NN/` with coarse frames, contact sheets, change curve, cue windows, dense frames.
+- ASR: `backend/scripts/asr_whisper.py` (`faster-whisper`, int8, CPU, `large-v3-turbo`, glossary-biased, auto language). На `aspire` работают `/srv/bh/.venvs/asr/bin/python` (`av==13.1.0` — PyAV 19 падает на `metadata_errors`) и `/opt/whisper/venv/bin/python` (используется обёрткой `/usr/local/bin/bh-ingest`).
+- Chunks: `chunks/chunk_NN/` with coarse frames, contact sheets, change curve, cue windows, dense frames. При `--chunk-minutes 5` (overlap 25 с) каждый следующий чанк размечается с конца предыдущего, чтобы не дублировать overlap (границы сверяй по `chunks_index.json`).
+- Вспомогательные скрипты приёмки в `output/video_ingest/_tools/` (вне git, локально на `aspire`): `slice_transcript.py` (читаемый срез ASR), `check_segments.py <chunk_dir> [--offset <start_s>]` (механическая проверка чанка), `audit_frames.py <video_ingest_dir>` (кадры существуют и попадают в диапазон сегмента).
 - Caps per chunk: `--max-windows-per-chunk`, `--max-dense-frames-per-chunk`; artifacts are review-only.
 - Reuse `--transcript <json>` / `--skip-asr` for re-runs.
 
@@ -251,13 +242,27 @@ Combine сохраняет разные инструкции даже при о�
   надёжным. Проверено 2026-09-30 по словарю в metadata ONNX-модели.
   Нечитаемое не выдумывать; важные цифры и промпты проверять визуально.
 
+- **Проверенные грабли Stage 2 (из живых аудитов):**
+  - **Порядок плиток в contact sheet не равен хронологическому времени:** не угадывай таймкод по сетке — проверяй каждый важный кадр отдельным 1080p-файлом, а время бери из имени файла (8 цифр / 10 + `offset`).
+  - **Бюджет чтения кадров для воркера:** отбирай 14–22 самых информативных 1080p-кадра на чанк (UI, промпты, настройки, цифры, титры; не читай подряд каждые 5 с talking head).
+  - **Кадр обязан попадать в диапазон и смысл своего сегмента** (`[timestamp_seconds, next_timestamp_seconds]`); проверяй `check_segments.py` по каждому чанку и `audit_frames.py` после `--combine`.
+  - **`visual` не должен противоречить кадру**, а ASR-искажения брендов (`Seed Dance` → `Seedance`, `Higgs field` → `Higgsfield`) и варианты написания (`21x9` / `21:9` / `2.39`) сверяй с экраном и речью.
+  - **Не обрезай мысль и не дублируй текст на стыке чанков:** конец чанка N продолжается в чанке N+1 без повтора overlap-реплик.
+
 ### 0.4 Combine, import, embed
 
+Переноси принятые исходники чанков в постоянный каталог `output/video_ingest/<id>/` **до** `--combine` и импорта (receipt привязан к точному пути и SHA256):
+
 ```bash
-backend/.venv/bin/python backend/scripts/ingest_video.py --combine --out /tmp/<id>_ingest
-backend/.venv/bin/python backend/scripts/import_video_json.py /tmp/<id>_ingest/segments.json --dry-run
-backend/.venv/bin/python backend/scripts/import_video_json.py /tmp/<id>_ingest/segments.json
-backend/.venv/bin/python backend/scripts/embed_posts.py --continuous --receipt /tmp/<id>_ingest/segments.import-receipt.json
+mkdir -p output/video_ingest/<id>
+cp -a /tmp/<id>_ingest/chunks /tmp/<id>_ingest/chunks_index.json \
+  /tmp/<id>_ingest/meta.json /tmp/<id>_ingest/transcript.json output/video_ingest/<id>/
+backend/.venv/bin/python backend/scripts/ingest_video.py --combine --out output/video_ingest/<id>
+backend/.venv/bin/python output/video_ingest/_tools/audit_frames.py output/video_ingest/<id>
+backend/.venv/bin/python backend/scripts/import_video_json.py output/video_ingest/<id>/segments.json --dry-run
+backend/.venv/bin/python backend/scripts/import_video_json.py output/video_ingest/<id>/segments.json
+backend/.venv/bin/python backend/scripts/embed_posts.py --continuous \
+  --receipt output/video_ingest/<id>/segments.import-receipt.json
 ```
 
 До combine: каждый чанк должен содержать согласованные метаданные ролика, включая настоящую дату публикации. Проверяется весь ожидаемый набор чанков. Пути кадров автоматически перебазируются относительно каталога чанка; проверить существование файлов всё равно нужно. Import без даты, с пустым текстом, отрицательным таймкодом или конфликтующей идентичностью останавливается.
@@ -306,10 +311,10 @@ Re-importing the same video after re-segmentation: add `--replace-video` so the
 old segments (matched by canonical video URL) and their embeddings are deleted
 before the new ones are imported.
 
-Production promotion of the updated DB is a separate owner-authorized data release.
-Follow [the operations guide](../operations.md#data-release-обнови-базу), including
-the scoped visual release when explicitly requested. An onboarding task alone
-does not authorize production promotion.
+На `aspire` `backend/data/experts.db` — единственный рабочий корпус (отдельной
+production DB сейчас нет; ежедневные бэкапы делает `bh-db-snapshot.timer`).
+Если в будущем вернётся отдельный production-хост, продвижение БД потребует
+отдельной команды владельца по [operations](../operations.md).
 
 ---
 
