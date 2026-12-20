@@ -1,7 +1,7 @@
 # Expert Scout (agentic read-only поиск по корпусу)
 
 Status: Active (owner-approved read-only contour)
-Last updated: 2026-12-15
+Last updated: 2026-12-20
 
 Expert Scout — «сырой» канал поиска по Telegram-экспертам, VideoHub и личным
 урокам владельца. В отличие
@@ -185,7 +185,7 @@ Mac: ~/.local/bin/expert-scout | ~/.local/bin/znakhar "вопрос"
   -> SSH (aspire)
   -> aspire: /usr/local/bin/expert-scout | /usr/local/bin/znakhar -> scripts/expert_scout.sh
   -> OpenCode 2 headless: модель из EXPERT_SCOUT_MODEL
-     (по умолчанию GLM-5.3 Flash; на aspire — commandcode/deepseek/deepseek-v4.1-flash#high)
+     (по умолчанию GLM-5.3 Flash; на aspire — opencode-go/deepseek-v4.1-flash#high)
   -> scripts/expert_scout_mcp.ts (тот же инструмент, только для профиля sol / expert-scout)
   -> plugin tool `scout` (.opencode/plugins/expert-scout-tools.ts + .opencode/lib/expert-scout-args.mjs, без shell)
   -> backend/scripts/expert_scout.py   (read-only: experts / matrix_map / videos / lessons / search / comment_search / lesson_search / digest / show)

@@ -1,6 +1,6 @@
 ---
 name: videohub-dsh-worker
-description: Full-cycle workflow protocol on aspire where Gemini 4 Neon High acts as Architect, Orchestrator, and Auditor, delegating token-heavy reading and Stage 2 annotation to /usr/local/bin/dsh-worker (dsh headless on deepseek/deepseek-v4.1-flash). Covers quick research/triage of single videos or channels (0.0a), video admission probing and prioritization (0.0b), lightweight visual Telegram expert admission, VideoHub Stage 2 per-chunk ingest, and post-ingest quality audits in /srv/bh/Experts_panel.
+description: Full-cycle workflow protocol on aspire where Gemini 4 Neon High acts as Architect, Orchestrator, and Auditor, delegating token-heavy reading and Stage 2 annotation to /usr/local/bin/dsh-worker (dsh headless on opencode-go/deepseek-v4.1-flash). Covers quick research/triage of single videos or channels (0.0a), video admission probing and prioritization (0.0b), lightweight visual Telegram expert admission, VideoHub Stage 2 per-chunk ingest, and post-ingest quality audits in /srv/bh/Experts_panel.
 ---
 
 # Experts Panel: Полный цикл пополнения базы (`Neon High` + `dsh-worker`)
@@ -8,7 +8,7 @@ description: Full-cycle workflow protocol on aspire where Gemini 4 Neon High act
 Этот скилл задаёт единый протокол разделения ролей для всего активного контура работы с источниками на `aspire` (`/srv/bh/Experts_panel`):
 
 - **Ведущий (`agy` / `Gemini 4 Neon High`)** — Архитектор, Оркестратор, Ревизор и единственный держатель решений (Scout-проверки, вердикты, визуальная приёмка, запись в БД, Матрицу, индекс и git).
-- **Воркер (`/usr/local/bin/dsh-worker`)** — однопоточная обвязка над `dsh --profile headless` (`commandcode / deepseek/deepseek-v4.1-flash`, без TTY, lockfile `/tmp/dsh_worker.lock` для защиты 8 GB RAM, программный запрет `workspace-write` на корне репо). Берёт на себя **токенно-тяжёлую черновую работу**: чтение длинных транскриптов/дампов/TG-экспортов, экранный триаж и мультимодальную разметку Stage 2 по 1 чанку за вызов.
+- **Воркер (`/usr/local/bin/dsh-worker`)** — однопоточная обвязка над `dsh --profile headless` (`opencode-go / deepseek-v4.1-flash`, `reasoningEffort: high`, бэкап `commandcode` сохранён в `/root/.dsh/profiles/headless/cordis.patch.yml.bak-commandcode`; без TTY, lockfile `/tmp/dsh_worker.lock` для защиты 8 GB RAM, программный запрет `workspace-write` на корне репо). Берёт на себя **токенно-тяжёлую черновую работу**: чтение длинных транскриптов/дампов/TG-экспортов, экранный триаж и мультимодальную разметку Stage 2 по 1 чанку за вызов.
 
 Границы с другими инструментами (не путать):
 - Поиск «что уже есть в корпусе по теме X» → штатный `/usr/local/bin/expert-scout` (скилл `expert-scout`), `dsh-worker` не нужен.
@@ -259,13 +259,13 @@ Stdout: одна компактная JSON-строка `{"ok", "exit_code", "se
 1. Прочитай срез транскрипта:
    /srv/bh/Experts_panel/backend/.venv/bin/python /srv/bh/Experts_panel/output/video_ingest/_tools/slice_transcript.py \
      /tmp/<VIDEO_ID>_ingest/transcript.json <SLICE_START> <SLICE_END>
-2. Просмотри contact sheets в <chunk_dir>/sheets_coarse/ и sheets_dense/ через read_image,
-   а затем КАЖДЫЙ значимый кадр (UI, промпты, настройки, цифры, титры) проверяй ОТДЕЛЬНЫМ 1080p
-   файлом в frames_coarse/ или frames_dense/ через read_image.
+2. Просмотри contact sheets в <chunk_dir>/sheets_coarse/ и sheets_dense/ через read_image (СТРОГО ≤3 read_image за один ход),
+   а затем выбери ТОЛЬКО 14–22 самых информативных 1080p-кадра (UI, промпты, настройки, цифры, титры; не читай подряд каждые 5 с talking head)
+   и проверь их ОТДЕЛЬНЫМ 1080p файлом в frames_coarse/ или frames_dense/ через read_image.
+   ЗАПРЕЩЕНО делать дампы кадров в _probe/ или через ffmpeg; PIL на хосте не установлен — читай прямо с 1080p.
    ВНИМАНИЕ: порядок плиток в contact sheet не равен времени — время бери из имени файла (8 цифр / 10 + offset_s).
-   Для ультра-мелкого текста/цифр (~8–10px) делай временный кроп через PIL в /tmp/<VIDEO_ID>_ingest/_crops/,
-   прочитай кроп через read_image и удали _crops/ до финала. Если всё равно нечитаемо — пиши
-   [НА ЭКРАНЕ (неуверенно): ...] или [НА ЭКРАНЕ: текст нечитаем], НЕ выдумывай.
+   Если текст реально нечитаем — пиши [НА ЭКРАНЕ (неуверенно): ...] или [НА ЭКРАНЕ: текст нечитаем], НЕ выдумывай.
+   Язык: строго RU/EN, 0 CJK.
 3. Сформируй /tmp/<VIDEO_ID>_ingest/chunks/<chunk_NN>/segments.json:
    - video_metadata: url, title, author, channel, published_at, duration_seconds, scope, scope_range_s.
    - У 100% сегментов заполнен visual: {kind, app/model, settings, observed, prompt_verbatim (где применимо)}.

@@ -9,6 +9,7 @@
 | YouTube ID | Название | Сегментов | Опубликовано |
 |---|---|---:|---|
 | `tPiEPzy2JKU` | Claude Makes Insane Videos Now (It Can Replace Seedance) | 27 | 2026-11-17 |
+| `v-r-SWMiRo4` | The NEW Way To Get Perfect AI Character Consistency | 22 | 2026-10-29 |
 | `9oCppy1gZpo` | The AI Video Workflow Nobody Is Talking About (Full Breakdown) | 29 | 2026-09-21 |
 | `5y20tE7zo40` | The Level of AI Video Most People Never Reach... | 33 | 2026-09-09 |
 
@@ -23,6 +24,7 @@
 
 | YouTube ID | Название | Сегментов | Опубликовано |
 |---|---|---:|---|
+| `ytnkkdI7Buk` | Сколько на самом деле стоит создание AI-видео? Честный расчет | 35 | 2026-11-30 |
 | `RjVoaps99AA` | НОВЫЙ способ добиться идеальной консистентности персонажей в ИИ видео | 12 | 2026-11-02 |
 
 ## Dan Kieft
@@ -39,6 +41,8 @@
 
 | YouTube ID | Название | Сегментов | Опубликовано |
 |---|---|---:|---|
+| `FRukXPBqlNo` | The Newest Workflow For Ultra Realistic AI Characters (Seedance 2.5 in 4K + Claude Fable 5.2) | 56 | 2026-11-14 |
+| `X7Uw_cWBpzs` | I Mixed AI + Real Footage = Insane VFX! | 53 | 2026-11-04 |
 | `5HYYXYYCrL4` | Claude Opus 5.5 + Higgsfield Make Insane Motion Graphics! (Claude Motion) | 46 | 2026-10-13 |
 | `reFzEtCG_m8` | How To Animate a Short Film with Blender + Higgsfield (Full Breakdown) | 33 | 2026-09-23 |
 | `vUYq38wC_xI` | GPT Astra 6 + Blender + Higgsfield Builds The Craziest Cinematic Scenes! | 38 | 2026-09-12 |
@@ -74,6 +78,7 @@
 
 | YouTube ID | Название | Сегментов | Опубликовано |
 |---|---|---:|---|
+| `D8ad_CocAEQ` | I Combined AI And My FX5 To Film The Impossible | 29 | 2026-12-01 |
 | `CAWnlOJbSX4` | I Turned My Boring Hometown Into A Movie With AI VFX | 35 | 2026-08-12 |
 | `3I2jj6HA3p0` | I Mixed AI With Real Footage… and I'm Kinda Scared (3 VFX Tricks) | 14 | 2026-01-27 |
 
@@ -93,10 +98,11 @@
 | YouTube ID | Название | Сегментов | Опубликовано |
 |---|---|---:|---|
 | `9l8LCZBDaiE` | How to Make Animated Cartoon Videos with AI (Full Guide) | 21 | 2026-11-22 |
+| `YlEPNZ8m_Kg` | How to Make AI Micro Dramas That Are ACTUALLY Good (Full Guide) | 76 | 2026-10-23 |
 | `xZx5940qoKE` | How to Storyboard Realistic AI Videos with Google Flow | 38 | 2026-10-02 |
 | `y8PJ3B38S2o` | 9 FREE Prompts to Make AI Videos that Look Real (Cinematic AI) | 17 | 2026-09-25 |
 | `H8WDehuVams` | How to Create Realistic AI Avatars (Full Guide) | 25 | 2026-09-24 |
 | `0d8pqU8JRrY` | How to Make 3D Animations With GPT 6 Astra (No Blender Needed) | 38 | 2026-09-19 |
 | `2b3Z4rW5VJc` | STOP Wasting Credits & Master Seedance 2.5 | 11 | 2026-08-21 |
 
-Итого: **45** видео, **1063** сегментов.
+Итого: **51** видео, **1334** сегментов.

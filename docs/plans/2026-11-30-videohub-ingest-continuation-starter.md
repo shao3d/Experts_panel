@@ -1,20 +1,22 @@
 # VideoHub: продолжение онбординга JOEY — starter (handoff)
 
-**Status:** Active starter. Всё для старта новой сессии — в этом файле.
-**Last updated:** 2026-11-30
+**Status:** Reference starter (декабрьская волна 15/15 закрыта 2026-12-20; файл сохраняет процедуру §§3–6 и остаток неодобренных JOEY-кандидатов).
+**Last updated:** 2026-12-20
 **Хост:** `aspire` / `/srv/bh/Experts_panel` (hostname `arta`, 77.67.1.92). Staging-БД `backend/data/experts.db`; production не развёрнут.
 **SSOT:** `docs/guides/video-hub-operator.md`, `docs/architecture/video-hub-service.md`, `expert-admission-control.md` §16.
 
-## 0. Если ты новая сессия — начни отсюда
+## 0. Текущий статус очереди (обновлено 2026-12-20)
 
-Владелец уже дал команду продолжать онбординг по приоритету. **`5HQwoEZ41G8` втянут 2026-11-30** (см. раздел 1); следующий по очереди — **`r2K2ZvJio7I`** (Voice Sheet, `ingest_scoped` 351–750 с), но перед медиа нужно короткое подтверждение scoped-вердикта у владельца.
+- **Вся декабрьская волна (`approved_owner_2026-12-02`, 15 из 15 видео) полностью завершена:** корпус и Визуальная матрица — **51 видео / 1334 сегмента / 14 ячеек / 0 gap subdomains** (актуальный состав — `docs/video-hub-index.md`, вердикты — `output/video_admission/admission_log.json`).
+- Из таблицы JOEY ниже **`5HQwoEZ41G8`** (2026-11-30) и **`r2K2ZvJio7I`** (2026-12-13, `ingest_scoped [351, 995]`, 19 сегментов) уже втянуты и `searchable`.
+- Активная одобренная очередь пуста (`0` роликов). Остаются 3 неодобренных/отложенных JOEY-кандидата (`8g3Z1geC8BU`, `s5lhrzcRNqc`, `Sd1MpkDUNzo`) — без новой команды владельца в работу не брать.
+- Для новых сканов каналов, пробации и ингеста использовать полный протокол `.agents/skills/videohub-dsh-worker/SKILL.md` (`Neon High` + `/usr/local/bin/dsh-worker`).
 
-1. Прочитай этот файл целиком.
+Порядок запуска новой сессии при появлении новой очереди:
+1. Прочитай `.agents/skills/videohub-dsh-worker/SKILL.md` и разделы 3–6 этого файла.
 2. Проверь `git status` в репозитории.
-3. Медиа (`video.mp4` + `audio.m4a`) качай напрямую с VM через WARP (раздел 3.2) — туннель на Мак для ингеста не нужен. Туннель (раздел 3.3) — только fallback при 429/bot-check и для авто-субтитров при новых пробах.
-4. Сделай дубль-чек ролика и приступай по процедуре (раздел 4).
-
-Минимальный промт для владельца: «Прочитай `docs/plans/2026-11-30-videohub-ingest-continuation-starter.md` и продолжай по разделу 0. Следующий ролик — `5HQwoEZ41G8`».
+3. Медиа качай напрямую с VM через WARP (раздел 3.2) — туннель на Мак для ингеста не нужен.
+4. Сделай дубль-чек ролика (`video_hub_index.py --check <id>`) и приступай по процедуре.
 
 ## 1. Что уже сделано (2026-11-30)
 
@@ -35,7 +37,7 @@
 | # | Видео | Длит. | Формат | Чанки / часы | Гэпы и cells |
 |---|---|---|---|---|---|
 | 1 | `5HQwoEZ41G8` Topaz upscale | 8:00 | ✅ `ingest` full втянут 2026-11-30 (20 сегментов / 44 кадра) | 2 / 2–2.5 | Iris для лиц, Starlight precise отдельной моделью, digital noise 2–3, recover detail 20, grain 74 / 1.5–1.8, input low quality, advanced auto tuning, 3840×2160, вход 720p; **21:9 есть**: custom 5040×2160 + bitrate constant 24. Cells: `hybrid_ai_vfx_pipeline`, `multimodal_generation/compare_models_for_task`, `character_consistency`, `prompt_architecture`, `scene_blocking` |
-| 2 (следующий) | `r2K2ZvJio7I` Voice Sheet | 21:36 | `ingest_scoped` 05:51–12:30 (351–750 с), нужно одобрение | 2 / 2–3 | панграмма, voice sheet, эмоциональная матрица, двухпанельный эталон, «целые секунды»; эмотеги уже в корпусе. Cells: `emotion_and_voice_consistency`, `character_consistency`, `prompt_architecture` |
+| 2 | `r2K2ZvJio7I` Voice Sheet | 21:36 | ✅ `ingest_scoped [351, 995]` втянут 2026-12-13 (19 сегментов) | 2 / 2–3 | панграмма, voice sheet, эмоциональная матрица, двухпанельный эталон, «целые секунды»; эмотеги уже в корпусе. Cells: `emotion_and_voice_consistency`, `character_consistency`, `prompt_architecture` |
 | 3 | `8g3Z1geC8BU` production guide | 36:40 | `ingest_scoped` 20:26–30:38 (1226–1838 с), нужно одобрение | 3 / 2–3 | 360°-проба локации, cut-on-action; element grid/2.39:1/24fps/30с — частично покрыты. Cells: `montage_language`, `scene_blocking`, `ai_video_direction` |
 | 4 | `s5lhrzcRNqc` credits/assets | 11:38 | `ingest_scoped` 05:41–09:12 (341–552 с), нужно одобрение | 1 / 1–2 | правило 30°, «не спорь с LLM»; draft/ассеты/стемы уже покрыты. Cells: `montage_language`, `prompt_architecture` |
 | 5 | `Sd1MpkDUNzo` Premiere plugin | 6:06 | `ingest` full, одобрен 08.10, низкий приоритет | 2 / 2–2.5 | reframe 1-клик + tracking, bg remove, upscale 4K/8K, draw-to-edit, 4–8 с; version_lock высокий + противоречие «плагина ещё нет». Cells: `montage_language`, `multimodal_generation` |

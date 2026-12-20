@@ -1,7 +1,7 @@
 # Карта Документации
 
 Status: Active
-Last updated: 2026-12-15
+Last updated: 2026-12-20
 
 Это навигационный слой проекта Experts Panel. Он отвечает на вопрос
 «куда смотреть?», а не пересказывает содержимое всех документов.
@@ -30,7 +30,7 @@ Last updated: 2026-12-15
 | Замеры качества Скаута и Знахаря (стенды, верификатор цитат) | `docs/guides/expert-scout.md` (разделы «Измерение качества», «Когда запускать») | `backend/scripts/search_probe.py`, `backend/scripts/agent_probe.py`, `backend/scripts/verify_citations.py`, `backend/tests/search_probe_fixtures.py`, `backend/tests/search_probe_baseline.json` |
 | Текущий roster экспертов (26 TG-каналов + `video_hub`) и группы | `docs/architecture/current-expert-roster.md` | `backend/src/expert_groups.py`, `frontend/src/config/expertConfig.ts`, таблица `expert_metadata` |
 | Добавить/удалить визуального TG-эксперта | `docs/guides/add-expert.md` | `scripts/add_new_expert.sh`, `backend/src/expert_groups.py` |
-| VideoHub: продолжить онбординг JOEY по приоритету (активный starter) | `docs/plans/2026-11-30-videohub-ingest-continuation-starter.md` | `docs/plans/2026-10-24-joey-author-cleanup-starter.md`, `output/video_admission/PROBE_REPORT_2026-11-30.md`, `docs/guides/video-hub-operator.md` |
+| VideoHub: процедура ингеста и остаток JOEY-кандидатов (декабрьская волна 15/15 закрыта, 51 видео / 1334 сегм.) | `docs/plans/2026-11-30-videohub-ingest-continuation-starter.md` | `docs/plans/2026-10-24-joey-author-cleanup-starter.md`, `output/video_admission/PROBE_REPORT_2026-12-01.md`, `docs/guides/video-hub-operator.md` |
 | VideoHub / TG-визуалы: полный цикл `Neon High` + `dsh-worker` | `.agents/skills/videohub-dsh-worker/SKILL.md` | `/usr/local/bin/dsh-worker`; `docs/guides/video-hub-operator.md`, `docs/architecture/expert-admission-control.md` §16, `docs/guides/add-expert.md` |
 | VideoHub: архитектура, операторский workflow и индекс корпуса | `docs/architecture/video-hub-service.md` | `docs/guides/video-hub-operator.md`, `docs/guides/add-video.md`, `docs/video-hub-index.md` |
 | VideoHub: Knowledge Matrix (гейт до ingest) и watchlist кандидатов | `docs/architecture/expert-admission-control.md` (§16) | `docs/roadmap/video-hub-scaling.md`, `output/video_admission/admission_log.json`, `output/video_admission/video_matrix/video_matrix.md`; слияние: `/usr/local/bin/bh-matrix-merge.py --video-id <id> --apply` (история: `docs/archive/2026-09-20-videohub-knowledge-matrix-proposal.md`) |

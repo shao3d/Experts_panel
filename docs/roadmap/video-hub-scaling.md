@@ -3,11 +3,19 @@
 **Created:** 2026-03-28
 **Status:** Active Roadmap (query-time side; P2/P3/P5/P4/N2 closed — see the
 priority table and "Review fixes")
-**Last updated:** 2026-11-30
-**Current State (2026-11-30):** актуальный состав — в
-[генерируемом индексе](../video-hub-index.md) (36 видео / 873 сегмента);
-разбор автора JOEY, чистка лейбла и очередь — в
-[плане](../plans/2026-10-24-joey-author-cleanup-starter.md).
+**Last updated:** 2026-12-20
+**Current State (2026-12-20):** актуальный состав — в
+[генерируемом индексе](../video-hub-index.md) (**51 видео / 1334 сегмента**);
+Визуальная матрица — **51 видео / 1334 сегмента, 14/14 ячеек, 0 gap subdomains**
+(`output/video_admission/video_matrix/video_matrix.md`).
+Декабрьская волна VideoHub закрыта на **15/15** (`approved_owner_2026-12-02` = 0):
+втянуты, визуально проаудированы по 1080p-кадрам, проиндексированы (`searchable`)
+и слиты в Матрицу через `bh-matrix-merge.py` все 15 одобренных роликов —
+`8TEOTQ7R7q0`, `2YsMcM2tZTs`, `RjVoaps99AA`, `r2K2ZvJio7I`, `tPiEPzy2JKU`,
+`LIqWU3rOiE4`, `OQJICwScKtQ`, `YAv8iHnHH2E`, `9l8LCZBDaiE`, `D8ad_CocAEQ`,
+`ytnkkdI7Buk`, `X7Uw_cWBpzs`, `v-r-SWMiRo4`, `FRukXPBqlNo`, `YlEPNZ8m_Kg`.
+Процедура ингеста и остаток отложенных JOEY-кандидатов — в
+[плане](../plans/2026-11-30-videohub-ingest-continuation-starter.md).
 
 История выпуска 2026-10-04: **24 видео / 595 сегментов** после ремонта
 тройки MiMo; scoped visual data release завершён, production healthy.
