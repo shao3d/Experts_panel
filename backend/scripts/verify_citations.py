@@ -32,7 +32,8 @@ from src.utils.scout_evidence import read_evidence, tool_calls, finished, source
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 HELPER = BACKEND_DIR / "scripts" / "expert_scout.py"
-PY = BACKEND_DIR / ".venv" / "bin" / "python"
+_VENV_PY = BACKEND_DIR / ".venv" / "bin" / "python"
+PY = _VENV_PY if _VENV_PY.exists() else Path(sys.executable)
 
 KEY_RE = re.compile(r"\b([a-z][a-z_]{2,}:\d+)\b")
 COMMENT_KEY_RE = re.compile(r"\b([a-z][a-z_]{2,}:\d+)#c(\d+)\b")

@@ -127,6 +127,7 @@ def _wrapper_env(tmp_path: Path, *, mode: str = "catalog") -> tuple[dict[str, st
             "FAKE_OPENCODE_LOG": str(log),
             "FAKE_OPENCODE_MODE": mode,
             "EXPERT_SCOUT_ENGINE": "glm",
+            "EXPERT_SCOUT_PYTHON": sys.executable,
             "EXPERT_SCOUT_RUNS_DIR": str(runs),
             "EXPERT_SCOUT_AUTO_REPAIR": "1",
             "EXPERT_SCOUT_TIMEOUT": "120",

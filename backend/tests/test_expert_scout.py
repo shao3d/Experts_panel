@@ -801,6 +801,11 @@ def test_verified_personal_authors_evidence_and_sql_parity_against_dev_corpus(sc
         pytest.skip("dev corpus is not available")
 
     with scout._connect(db_path) as conn:
+        has_comments = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='comments'"
+        ).fetchone()
+        if not has_comments or conn.execute("SELECT COUNT(*) FROM comments").fetchone()[0] == 0:
+            pytest.skip("populated dev corpus is not available (CI uses an empty test DB)")
         for expert_id, info in VERIFIED_PERSONAL_AUTHORS.items():
             key_expert, raw_msg_id = info["evidence_source_key"].split(":")
             assert key_expert == expert_id
@@ -910,6 +915,11 @@ def test_all_26_telegram_channels_have_author_coverage_and_sql_parity(scout):
         for eid in ids
     ]
     with scout._connect(db_path) as conn:
+        has_comments = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='comments'"
+        ).fetchone()
+        if not has_comments or conn.execute("SELECT COUNT(*) FROM comments").fetchone()[0] == 0:
+            pytest.skip("populated dev corpus is not available (CI uses an empty test DB)")
         for expert_id in all_tg:
             sql_cond, sql_params = scout._author_only_sql([expert_id])
             sql_cnt = conn.execute(
