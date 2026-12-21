@@ -97,6 +97,7 @@
 
 | YouTube ID | Название | Сегментов | Опубликовано |
 |---|---|---:|---|
+| `OJemJuki5wo` | Seedance 2.6 vs Seedance 2.5: How Much Better is it? | 34 | 2026-12-19 |
 | `9l8LCZBDaiE` | How to Make Animated Cartoon Videos with AI (Full Guide) | 21 | 2026-11-22 |
 | `YlEPNZ8m_Kg` | How to Make AI Micro Dramas That Are ACTUALLY Good (Full Guide) | 76 | 2026-10-23 |
 | `xZx5940qoKE` | How to Storyboard Realistic AI Videos with Google Flow | 38 | 2026-10-02 |
@@ -105,4 +106,4 @@
 | `0d8pqU8JRrY` | How to Make 3D Animations With GPT 6 Astra (No Blender Needed) | 38 | 2026-09-19 |
 | `2b3Z4rW5VJc` | STOP Wasting Credits & Master Seedance 2.5 | 11 | 2026-08-21 |
 
-Итого: **51** видео, **1334** сегментов.
+Итого: **52** видео, **1368** сегментов.
