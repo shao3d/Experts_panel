@@ -55,6 +55,7 @@
 
 | YouTube ID | Название | Сегментов | Опубликовано |
 |---|---|---:|---|
+| `7ms6Z7zmY6U` | Steal my Claude skill that makes HappyWan consistent | 72 | 2026-12-10 |
 | `r2K2ZvJio7I` | The Free Claude Skill That Gives AI Characters a Real Voice (entire workflow) | 19 | 2026-11-14 |
 | `LOUEH3DzLro` | How We Make AI Videos In A Day (4 free Claude skills & how to use them) | 27 | 2026-10-14 |
 | `r2UTG2ZyZTU` | I Was Completely Wrong About AI Motion Design (honest review) | 15 | 2026-10-01 |
@@ -108,4 +109,4 @@
 | `0d8pqU8JRrY` | How to Make 3D Animations With GPT 6 Astra (No Blender Needed) | 38 | 2026-09-19 |
 | `2b3Z4rW5VJc` | STOP Wasting Credits & Master Seedance 2.5 | 11 | 2026-08-21 |
 
-Итого: **54** видео, **1486** сегментов.
+Итого: **55** видео, **1558** сегментов.
