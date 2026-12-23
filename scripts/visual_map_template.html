@@ -1,0 +1,2020 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Visual Production Node Atlas</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --bg-panel: #111622;
+      --bg-card: #151b29;
+      --bg-card-hover: #1b2335;
+      --bg-dim-opaque: #0d121c;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(148, 163, 184, 0.34);
+      --text: #e6edf7;
+      --text-dim: #94a3b8;
+      --text-muted: #64748b;
+      --accent: #38bdf8;
+      --violet: #a78bfa;
+      --fresh: #34d399;
+      --steady: #f59e0b;
+      --aging: #64748b;
+      --danger: #fb7185;
+      --warn: #fbbf24;
+      --drawer-w: clamp(340px, 33vw, 430px);
+      --topbar-h: 54px;
+      --storybar-top: 54px;
+      --chrome-top: 54px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    /* Top Header Bar */
+    .topbar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: auto;
+      min-height: 50px;
+      z-index: 40;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      row-gap: 6px;
+      column-gap: 10px;
+      padding: 7px 14px;
+      background: rgba(11, 14, 20, 0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+      flex-shrink: 1;
+    }
+    .brand-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: linear-gradient(135deg, #38bdf8, #34d399);
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.7);
+      flex-shrink: 0;
+    }
+    .brand-title { font-size: 13.5px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; }
+    .brand-stats {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--text-dim);
+      padding: 3px 7px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.08);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 42vw;
+    }
+
+    .seg-group {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 3px;
+      gap: 2px;
+      flex-shrink: 0;
+      max-width: 100%;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-dim);
+      font-family: var(--sans);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .seg-btn:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); }
+    .seg-btn.active {
+      background: rgba(56, 189, 248, 0.18);
+      color: #e0f2fe;
+      box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+
+    .controls-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex-shrink: 1;
+    }
+
+    .zoom-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .search-box {
+      width: 155px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 11.5px;
+      padding: 5px 9px;
+      border-radius: 7px;
+      outline: none;
+      transition: border-color 0.15s ease, width 0.15s ease;
+    }
+    .search-box::placeholder { color: var(--text-muted); }
+    .search-box:focus { border-color: rgba(56, 189, 248, 0.55); width: 185px; }
+
+    .pill-btn {
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text-dim);
+      font-size: 11px;
+      font-weight: 500;
+      padding: 5px 8px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .pill-btn:hover { color: var(--text); border-color: var(--border-strong); }
+    .pill-btn.active-highways {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: rgba(56, 189, 248, 0.5);
+      color: #bae6fd;
+    }
+    .pill-btn.active-fresh {
+      background: rgba(52, 211, 153, 0.14);
+      border-color: rgba(52, 211, 153, 0.5);
+      color: #a7f3d0;
+    }
+    .pill-btn.active-lessons {
+      background: rgba(251, 113, 133, 0.14);
+      border-color: rgba(251, 113, 133, 0.5);
+      color: #fecdd3;
+    }
+    .pill-btn.active-thin {
+      background: rgba(251, 191, 36, 0.14);
+      border-color: rgba(251, 191, 36, 0.5);
+      color: #fde68a;
+    }
+
+    .author-select {
+      appearance: none;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 11px;
+      padding: 5px 22px 5px 8px;
+      border-radius: 7px;
+      cursor: pointer;
+      outline: none;
+      background-image: linear-gradient(45deg, transparent 50%, #94a3b8 50%), linear-gradient(135deg, #94a3b8 50%, transparent 50%);
+      background-position: calc(100% - 11px) 50%, calc(100% - 6px) 50%;
+      background-size: 5px 5px, 5px 5px;
+      background-repeat: no-repeat;
+      max-width: 145px;
+    }
+    .author-select option { background: #111622; color: #e6edf7; }
+
+    .zoom-badge {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+      min-width: 36px;
+      text-align: center;
+    }
+
+    /* Freshness Lens Legend Bar */
+    .fresh-legend {
+      position: fixed;
+      top: var(--topbar-h); left: 0; right: 0;
+      z-index: 36;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+      padding: 6px 14px;
+      background: rgba(13, 20, 30, 0.95);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid rgba(52, 211, 153, 0.28);
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+    .fresh-legend.visible { display: flex; }
+    .fl-items { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; min-width: 0; }
+    .fl-label { color: var(--text); font-weight: 600; white-space: nowrap; }
+    .fl-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .fl-count { font-family: var(--mono); font-size: 10px; color: var(--text-muted); }
+    .fl-swatch {
+      width: 14px; height: 10px; border-radius: 3px;
+      background: var(--bg-card); display: inline-block; flex-shrink: 0;
+    }
+    .fl-sw-fresh { border: 1.5px solid rgba(52, 211, 153, 0.85); box-shadow: 0 0 6px rgba(52, 211, 153, 0.35); }
+    .fl-sw-steady { border: 1.5px solid rgba(245, 158, 11, 0.8); }
+    .fl-sw-aging { background: #101520; border: 1.5px solid rgba(100, 116, 139, 0.55); }
+    .fl-sw-empty { border: 1.5px dashed rgba(148, 163, 184, 0.55); }
+    .fl-close {
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-dim);
+      font-size: 10.5px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .fl-close:hover { color: #fff; border-color: var(--border-strong); }
+
+    /* Sub-bar (Story Mode OR Active Single-Video Trail) */
+    .storybar {
+      position: fixed;
+      top: var(--storybar-top); left: 0; right: 0;
+      z-index: 35;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 7px 14px;
+      background: rgba(17, 22, 34, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .storybar.visible { display: flex; }
+
+    .route-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+    .route-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text-dim);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .route-pill:hover { color: var(--text); border-color: var(--border-strong); }
+    .route-pill.active {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.1);
+      border-color: var(--route-color, #38bdf8);
+      box-shadow: 0 0 12px color-mix(in srgb, var(--route-color, #38bdf8) 28%, transparent);
+    }
+    .route-swatch { width: 8px; height: 8px; border-radius: 50%; background: var(--route-color, #94a3b8); }
+
+    .story-meta {
+      font-size: 11.5px;
+      color: var(--text-dim);
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .story-meta strong { color: var(--text); }
+
+    .video-trail-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      color: #ede9fe;
+      min-width: 0;
+    }
+    .video-trail-banner strong {
+      max-width: min(260px, 24vw);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .storybar.vtrail-mode .route-pills { flex: 1 1 auto; min-width: 0; }
+    .storybar.vtrail-mode .story-meta { flex-shrink: 0; overflow: visible; }
+    .video-trail-badge {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: rgba(167, 139, 250, 0.22);
+      border: 1px solid rgba(167, 139, 250, 0.55);
+      color: #ddd6fe;
+    }
+    .vtrail-key {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 11px;
+      color: var(--text-dim);
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .vtl-item { display: inline-flex; align-items: center; gap: 5px; }
+    .vtl-line {
+      width: 14px; height: 3px; border-radius: 2px;
+      background: #a78bfa; display: inline-block;
+    }
+    .vtl-box {
+      width: 12px; height: 9px; border-radius: 2px;
+      border: 1.5px dashed rgba(251, 191, 36, 0.78);
+      background: rgba(251, 191, 36, 0.1);
+      display: inline-block;
+    }
+    .btn-clear-trail {
+      border: 1px solid rgba(251, 113, 133, 0.45);
+      background: rgba(251, 113, 133, 0.12);
+      color: #fecdd3;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .btn-clear-trail:hover { background: rgba(251, 113, 133, 0.24); }
+
+    /* Main Canvas Viewport — splits cleanly when right drawer opens! */
+    .viewport {
+      position: fixed;
+      top: var(--chrome-top);
+      left: 0;
+      right: 0;
+      bottom: 0;
+      overflow: hidden;
+      cursor: grab;
+      background-color: var(--bg);
+      background-image: radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+      background-size: 24px 24px;
+      transition: right 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .viewport.with-drawer { right: var(--drawer-w); }
+    .viewport.panning { cursor: grabbing; }
+
+    .world {
+      position: absolute;
+      top: 0; left: 0;
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+
+    .edges-svg {
+      position: absolute;
+      top: 0; left: 0;
+      overflow: visible;
+      pointer-events: none;
+    }
+
+    /* Corpus Highway Edges */
+    .edge-minor {
+      fill: none;
+      stroke: rgba(148, 163, 184, 0.15);
+      stroke-linecap: round;
+    }
+    .edge-highway-glow {
+      fill: none;
+      stroke: rgba(56, 189, 248, 0.14);
+      stroke-linecap: round;
+      filter: blur(2px);
+    }
+    .edge-highway {
+      fill: none;
+      stroke-linecap: round;
+      transition: stroke 0.18s ease, opacity 0.18s ease;
+    }
+    .edge-dim { opacity: 0.08; }
+    .edge-hover-lit {
+      fill: none;
+      stroke: #38bdf8;
+      stroke-linecap: round;
+      filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.55));
+    }
+    .edge-author {
+      fill: none;
+      stroke: #c084fc;
+      stroke-width: 2.8;
+      opacity: 0.9;
+      stroke-linecap: round;
+      filter: drop-shadow(0 0 6px rgba(192, 132, 252, 0.45));
+    }
+    .edge-author-lit {
+      fill: none;
+      stroke: #e9d5ff;
+      stroke-linecap: round;
+      filter: drop-shadow(0 0 7px rgba(192, 132, 252, 0.8));
+    }
+
+    .edge-label-bg { fill: #0f172a; stroke: rgba(56, 189, 248, 0.72); stroke-width: 1; }
+    .edge-label-bg.author { stroke: rgba(192, 132, 252, 0.88); }
+    .edge-label-text {
+      fill: #bae6fd;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px;
+      font-weight: 700;
+      text-anchor: middle;
+      dominant-baseline: central;
+    }
+    .edge-label-text.author { fill: #f3e8ff; }
+
+    /* Animated Stream Edges (Story Routes & Single-Video Trails) */
+    .edge-stream-glow {
+      fill: none;
+      stroke-linecap: round;
+      opacity: 0.28;
+      filter: blur(2.5px);
+    }
+    .edge-stream-track {
+      fill: none;
+      stroke-linecap: round;
+      opacity: 0.55;
+    }
+    .edge-stream-flow {
+      fill: none;
+      stroke-linecap: round;
+      stroke-dasharray: 10 14;
+      animation: streamFlow 1.45s linear infinite;
+      opacity: 0.95;
+    }
+    @keyframes streamFlow {
+      from { stroke-dashoffset: 48; }
+      to   { stroke-dashoffset: 0; }
+    }
+
+    /* Stage Columns — opaque panel slab so occluded skip-stage edges vanish cleanly edge-to-edge */
+    .stage-col-bg {
+      position: absolute;
+      border-radius: 14px;
+      background: #0e131d;
+      border: 1px solid rgba(148, 163, 184, 0.09);
+      pointer-events: none;
+    }
+    .stage-header {
+      position: absolute;
+      pointer-events: none;
+      padding: 6px 10px 10px 10px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    }
+    .stage-code {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    .stage-title { font-size: 13.5px; font-weight: 700; color: var(--text); margin-top: 2px; }
+    .stage-sub { font-size: 10.5px; color: var(--text-muted); margin-top: 2px; }
+
+    /* Node Cards — ALWAYS OPAQUE so edges never bleed through text! */
+    .node-card {
+      position: absolute;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 10px 12px 9px 12px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32);
+      z-index: 4;
+    }
+    .node-card:hover {
+      background: var(--bg-card-hover);
+      border-color: rgba(56, 189, 248, 0.65);
+      transform: translateY(-2px);
+      z-index: 14;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+    }
+    .node-card.selected {
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.34), 0 10px 28px rgba(0, 0, 0, 0.52);
+      z-index: 16;
+    }
+
+    /* OPAQUE Dimmed State: solid dark background blocks any underlying curve! */
+    .node-card.dimmed {
+      background: var(--bg-dim-opaque);
+      border-color: rgba(148, 163, 184, 0.08);
+      box-shadow: none;
+      z-index: 3;
+    }
+    .node-card.dimmed .node-title { color: rgba(148, 163, 184, 0.34); }
+    .node-card.dimmed .node-tag { color: rgba(100, 116, 139, 0.28); }
+    .node-card.dimmed .node-metrics { color: rgba(100, 116, 139, 0.28); }
+    .node-card.dimmed .m-lesson { background: rgba(251, 113, 133, 0.05); color: rgba(253, 164, 175, 0.3); }
+    .node-card.dimmed .fresh-dot { color: rgba(100, 116, 139, 0.28); }
+    .node-card.dimmed .fresh-dot::before { opacity: 0.25; }
+    .node-card.dimmed .density-fill { opacity: 0.15; }
+    .node-card.dimmed:hover {
+      background: var(--bg-card);
+      border-color: rgba(56, 189, 248, 0.45);
+      z-index: 14;
+    }
+    .node-card.dimmed:hover .node-title { color: var(--text); }
+    .node-card.dimmed:hover .node-tag,
+    .node-card.dimmed:hover .node-metrics { color: var(--text-dim); }
+
+    .node-card.author-hit {
+      border-color: rgba(192, 132, 252, 0.78);
+      box-shadow: 0 0 18px rgba(192, 132, 252, 0.22);
+    }
+    .node-card.search-hit {
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45), 0 0 20px rgba(56, 189, 248, 0.25);
+      background: #172236;
+    }
+
+    /* Lens Visuals */
+    .node-card.lens-fresh-fresh { border-color: rgba(52, 211, 153, 0.72); box-shadow: 0 0 16px rgba(52, 211, 153, 0.16); }
+    .node-card.lens-fresh-steady { border-color: rgba(245, 158, 11, 0.6); }
+    .node-card.lens-fresh-aging { background: #101520; border-color: rgba(100, 116, 139, 0.32); }
+    .node-card.lens-fresh-empty { border-style: dashed; border-color: rgba(148, 163, 184, 0.35); }
+    .node-card.lens-lessons-hit { border-color: rgba(251, 113, 133, 0.82); box-shadow: 0 0 18px rgba(251, 113, 133, 0.22); }
+    .node-card.lens-thin-hit { border-style: dashed; border-color: rgba(251, 191, 36, 0.88); box-shadow: 0 0 18px rgba(251, 191, 36, 0.24); }
+
+    /* Active Story / Video-Trail Node */
+    .node-card.story-active {
+      background: #172033;
+      border-color: var(--node-route-color, #38bdf8);
+      box-shadow: 0 0 20px color-mix(in srgb, var(--node-route-color, #38bdf8) 26%, transparent), 0 6px 18px rgba(0, 0, 0, 0.44);
+      z-index: 10;
+    }
+    .node-card.video-secondary {
+      background: #141a26;
+      border: 1.5px dashed rgba(251, 191, 36, 0.65);
+      box-shadow: none;
+      z-index: 6;
+    }
+    .step-badge.sec-badge {
+      background: rgba(251, 191, 36, 0.2);
+      color: #fde68a;
+      border: 1px solid rgba(251, 191, 36, 0.6);
+      font-weight: 700;
+    }
+    .story-callout.sec-video {
+      background: rgba(251, 191, 36, 0.1);
+      border-left-color: rgba(251, 191, 36, 0.78);
+      color: #fde68a;
+    }
+
+    .node-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
+    .node-title {
+      font-size: 12.5px;
+      font-weight: 650;
+      line-height: 1.24;
+      color: var(--text);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .node-tag {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      color: #7dd3fc;
+      opacity: 0.78;
+      margin-top: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .route-badges { display: flex; gap: 3px; flex-shrink: 0; }
+    .step-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 19px;
+      height: 19px;
+      padding: 0 4px;
+      border-radius: 999px;
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 800;
+      color: #0b0e14;
+      background: var(--b-color, #38bdf8);
+    }
+
+    .story-callout {
+      margin-top: 5px;
+      font-size: 10.5px;
+      line-height: 1.25;
+      color: #e2e8f0;
+      padding: 3px 6px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.06);
+      border-left: 2px solid var(--node-route-color, #38bdf8);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .story-callout.rnd {
+      background: rgba(251, 191, 36, 0.14);
+      border-left-color: #fbbf24;
+      color: #fde68a;
+    }
+
+    .node-metrics {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      margin-top: 6px;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-dim);
+    }
+    .metric-left { display: flex; align-items: center; gap: 6px; }
+    .m-pill { display: inline-flex; align-items: center; gap: 2px; }
+    .m-lesson {
+      color: #fda4af;
+      background: rgba(251, 113, 133, 0.14);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-weight: 700;
+    }
+    .fresh-dot {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 9.5px;
+      color: var(--text-muted);
+    }
+    .fresh-dot::before {
+      content: "";
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--f-color, #64748b);
+    }
+
+    .density-bar {
+      position: absolute;
+      left: 10px; right: 10px; bottom: 0;
+      height: 2px;
+      border-radius: 2px;
+      background: rgba(148, 163, 184, 0.08);
+      overflow: hidden;
+    }
+    .density-fill {
+      height: 100%;
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.55), rgba(52, 211, 153, 0.78));
+      border-radius: 2px;
+    }
+
+    /* Bottom Story Strip — shrinks cleanly when drawer is open */
+    .story-footer {
+      position: fixed;
+      left: 14px;
+      bottom: 12px;
+      z-index: 30;
+      width: min(860px, calc(100vw - 28px));
+      background: rgba(17, 22, 34, 0.94);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 8px 12px;
+      display: none;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      user-select: text;
+      transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .story-footer.visible { display: block; }
+    .story-footer.with-drawer { width: min(860px, calc(100vw - var(--drawer-w) - 28px)); }
+    .sf-topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+    .sf-rnd-inline {
+      font-size: 11px; color: #fde68a; line-height: 1.3;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .sf-toggle {
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-dim);
+      font-size: 10.5px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .sf-toggle:hover { color: #fff; border-color: var(--border-strong); }
+    .story-footer.collapsed .sf-grid { display: none; }
+    .story-footer.collapsed .sf-topbar { margin-bottom: 0; }
+    .sf-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .sf-card {
+      min-width: 0;
+      overflow: hidden;
+      padding: 6px 9px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+      border-top: 2px solid var(--rc, #38bdf8);
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .sf-card:hover { background: rgba(255, 255, 255, 0.06); }
+    .sf-card.active { background: rgba(255, 255, 255, 0.08); border-color: var(--rc, #38bdf8); }
+    .sf-title { font-size: 11px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sf-meta { font-family: var(--mono); font-size: 9.5px; color: var(--text-dim); margin-top: 2px; }
+    .sf-desc {
+      font-size: 10px; color: var(--text-dim); margin-top: 3px; line-height: 1.3;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+
+    /* Right Inspector Drawer */
+    .drawer {
+      position: fixed;
+      top: var(--chrome-top);
+      right: 0;
+      bottom: 0;
+      width: var(--drawer-w);
+      max-width: 92vw;
+      z-index: 45;
+      background: rgba(14, 18, 28, 0.98);
+      backdrop-filter: blur(16px);
+      border-left: 1px solid var(--border-strong);
+      transform: translateX(104%);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      display: flex;
+      flex-direction: column;
+      box-shadow: -16px 0 44px rgba(0, 0, 0, 0.55);
+      user-select: text;
+    }
+    .drawer.open { transform: translateX(0); }
+
+    .drawer-head { padding: 15px 17px 12px 17px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .drawer-head-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .drawer-stage { font-family: var(--mono); font-size: 10.5px; color: var(--accent); text-transform: uppercase; letter-spacing: 0.05em; }
+    .drawer-title { font-size: 16.5px; font-weight: 700; margin-top: 3px; line-height: 1.25; }
+    .drawer-close {
+      border: 1px solid var(--border); background: rgba(255, 255, 255, 0.04); color: var(--text-dim);
+      width: 28px; height: 28px; border-radius: 7px; font-size: 16px; cursor: pointer; flex-shrink: 0;
+    }
+    .drawer-close:hover { color: #fff; border-color: var(--border-strong); }
+    .drawer-summary { font-size: 12px; color: var(--text-dim); line-height: 1.44; margin-top: 7px; }
+    .drawer-badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+    .d-badge {
+      font-family: var(--mono); font-size: 10px; padding: 3px 7px; border-radius: 5px;
+      background: rgba(148, 163, 184, 0.1); color: var(--text-dim); border: 1px solid var(--border);
+    }
+
+    .drawer-body { overflow-y: auto; padding: 14px 17px 24px 17px; display: flex; flex-direction: column; gap: 15px; }
+    .sec-title {
+      font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+      color: var(--text-muted); margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between;
+    }
+
+    .story-note-card {
+      padding: 10px 12px; border-radius: 9px; background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border); border-left: 3px solid var(--rc, #38bdf8); margin-bottom: 8px;
+    }
+    .sn-head { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; font-weight: 700; margin-bottom: 5px; }
+    .sn-how { font-size: 12px; line-height: 1.42; color: var(--text); }
+    .sn-watch {
+      font-size: 11px; line-height: 1.38; color: #fde68a; margin-top: 6px; padding-top: 6px;
+      border-top: 1px dashed rgba(251, 191, 36, 0.25);
+    }
+
+    .lesson-card {
+      padding: 9px 11px; border-radius: 8px; background: rgba(251, 113, 133, 0.08);
+      border: 1px solid rgba(251, 113, 133, 0.3); margin-bottom: 7px;
+    }
+    .lesson-meta { font-family: var(--mono); font-size: 10px; color: #fda4af; font-weight: 700; }
+    .lesson-title { font-size: 12px; font-weight: 600; color: var(--text); margin-top: 3px; }
+    .lesson-warn { font-size: 11.5px; color: #fecdd3; margin-top: 3px; line-height: 1.38; }
+
+    .vid-card {
+      padding: 10px 11px; border-radius: 8px; background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border); margin-bottom: 8px;
+    }
+    .vid-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-family: var(--mono); font-size: 10px; color: var(--text-muted); }
+    .vid-author { color: #bae6fd; font-weight: 600; }
+    .vid-title { font-size: 12px; font-weight: 600; color: var(--text); margin-top: 3px; line-height: 1.3; }
+    .vid-tech { font-size: 11.5px; color: var(--text-dim); margin-top: 4px; line-height: 1.4; }
+    .vid-prompt {
+      margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(148, 163, 184, 0.14); font-family: var(--mono); font-size: 10px;
+      color: #cbd5e1; line-height: 1.38; word-break: break-word;
+    }
+    .vid-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 7px; font-family: var(--mono); font-size: 10px; }
+    .vid-btn-group { display: flex; align-items: center; gap: 5px; }
+    .trail-btn {
+      display: inline-flex; align-items: center; gap: 4px; color: #ddd6fe; font-family: var(--mono);
+      font-size: 10px; font-weight: 600; padding: 3px 7px; border-radius: 5px;
+      background: rgba(167, 139, 250, 0.15); border: 1px solid rgba(167, 139, 250, 0.38); cursor: pointer;
+    }
+    .trail-btn:hover { background: rgba(167, 139, 250, 0.28); }
+    .trail-btn.active { background: rgba(167, 139, 250, 0.38); border-color: #c4b5fd; color: #fff; }
+    .yt-link {
+      display: inline-flex; align-items: center; gap: 4px; color: #38bdf8; text-decoration: none;
+      font-weight: 600; padding: 3px 7px; border-radius: 5px;
+      background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+    .yt-link:hover { background: rgba(56, 189, 248, 0.22); }
+
+    .tg-card {
+      padding: 9px 11px; border-radius: 8px; background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--border); margin-bottom: 7px;
+    }
+    .tg-head { display: flex; justify-content: space-between; align-items: center; font-family: var(--mono); font-size: 10px; color: var(--text-muted); }
+    .stance { padding: 1px 6px; border-radius: 4px; font-weight: 700; text-transform: uppercase; font-size: 9.5px; }
+    .stance-tip { background: rgba(52, 211, 153, 0.14); color: #6ee7b7; }
+    .stance-skeptic { background: rgba(251, 113, 133, 0.14); color: #fda4af; }
+    .stance-cost { background: rgba(251, 191, 36, 0.14); color: #fde68a; }
+    .tg-note { font-size: 11.5px; color: var(--text-dim); margin-top: 4px; line-height: 1.4; }
+
+    .route-videos-list { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+    .rv-chip {
+      font-family: var(--mono); font-size: 10px; color: var(--text-dim); padding: 3px 7px;
+      border-radius: 5px; background: rgba(148, 163, 184, 0.08); border: 1px solid var(--border);
+      cursor: pointer; transition: all 0.14s ease;
+    }
+    .rv-chip:hover { color: #fff; border-color: var(--violet); background: rgba(167, 139, 250, 0.15); }
+    .rv-chip.active { color: #fff; border-color: #c4b5fd; background: rgba(167, 139, 250, 0.3); }
+
+    .empty-msg { font-size: 11.5px; color: var(--text-muted); font-style: italic; }
+
+    .legend-hint {
+      position: fixed;
+      right: 16px;
+      bottom: 12px;
+      z-index: 25;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      background: rgba(17, 22, 34, 0.88);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 8px;
+      pointer-events: none;
+      max-width: calc(100vw - 32px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      transition: right 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .legend-hint.with-drawer { right: calc(var(--drawer-w) + 16px); }
+    .legend-hint.hidden { display: none; }
+
+    @media (max-width: 1560px) {
+      .controls-right {
+        flex: 1 1 100%;
+        padding-top: 5px;
+        border-top: 1px solid rgba(148, 163, 184, 0.1);
+      }
+      .zoom-controls { margin-left: auto; }
+      .search-box { width: clamp(135px, 18vw, 190px); }
+      .search-box:focus { width: clamp(145px, 19vw, 195px); }
+      .storybar { flex-wrap: nowrap; gap: 10px; }
+      .route-pills { flex-shrink: 0; }
+    }
+    @media (max-width: 980px) {
+      .storybar { flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar" id="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span class="brand-title" id="atlas-title">Visual Production Atlas</span>
+      <span class="brand-stats" id="atlas-stats">Loading…</span>
+    </div>
+
+    <div class="seg-group" id="mode-switcher">
+      <button class="seg-btn active" data-mode="landscape">🗺️ Ландшафт</button>
+    </div>
+
+    <div class="controls-right">
+      <input class="search-box" id="search-input" type="search" placeholder="🔎 Seedance, Blender, свет…" />
+      <select class="author-select" id="author-filter" title="Показать маршруты автора VideoHub">
+        <option value="">Автор: Все</option>
+      </select>
+      <button class="pill-btn active-highways" id="btn-highways" title="Показывать только магистрали (≥3 видео) или все связи">🌊 Магистрали</button>
+      <button class="pill-btn" id="btn-lens-fresh" title="Свежесть по дате публикации видео">🔥 Свежесть</button>
+      <button class="pill-btn" id="btn-lens-lessons" title="Ноды с личными уроками lesson:*">⚡ Уроки</button>
+      <button class="pill-btn" id="btn-lens-thin" title="Тонкие ветки (≤2 видео)">🕳️ Тонкие</button>
+      <div class="zoom-controls">
+        <button class="pill-btn" id="btn-fit" title="Вписать граф в видимую область">⌖ Fit</button>
+        <span class="zoom-badge" id="zoom-label">100%</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="fresh-legend" id="fresh-legend"></div>
+
+  <div class="storybar" id="storybar">
+    <div class="route-pills" id="route-pills"></div>
+    <div class="story-meta" id="story-meta"></div>
+  </div>
+
+  <main class="viewport" id="viewport">
+    <div class="world" id="world">
+      <div id="stages-layer"></div>
+      <svg class="edges-svg" id="edges-svg"></svg>
+      <div id="nodes-layer"></div>
+    </div>
+  </main>
+
+  <div class="story-footer" id="story-footer"></div>
+  <div class="legend-hint" id="legend-hint">Drag — сдвиг · Колесо — зум · Наведение — связи ноды · Клик — кейсы и маршрут видео</div>
+
+  <aside class="drawer" id="drawer">
+    <div class="drawer-head">
+      <div class="drawer-head-row">
+        <div>
+          <div class="drawer-stage" id="d-stage"></div>
+          <div class="drawer-title" id="d-title"></div>
+        </div>
+        <button class="drawer-close" id="d-close" aria-label="Закрыть">×</button>
+      </div>
+      <div class="drawer-summary" id="d-summary"></div>
+      <div class="drawer-badges" id="d-badges"></div>
+    </div>
+    <div class="drawer-body" id="d-body"></div>
+  </aside>
+
+  <script src="./bundle.js"></script>
+  <script>
+    (function () {
+      const BUNDLE = window.VISUAL_MAP_BUNDLE;
+      if (!BUNDLE) {
+        document.body.innerHTML = '<div style="padding:40px;color:#fda4af;font-family:monospace">Не найден bundle.js рядом с index.html. Запустите scripts/visual_map_pack.py.</div>';
+        return;
+      }
+
+      // Generous spacing for clean readable Bezier highways
+      const NODE_W = 232;
+      const NODE_H = 104;
+      const COL_GAP = 112;
+      const COL_PITCH = NODE_W + COL_GAP;
+      const ROW_GAP = 20;
+      const PAD_X = 48;
+      const PAD_TOP = 108;
+
+      const state = {
+        mode: "landscape", // "landscape" | story_id
+        activeRoute: "all",
+        highwaysOnly: true, // In landscape, focus on >=3-video arteries by default
+        lens: null, // null | "fresh" | "lessons" | "thin"
+        freshLegendDismissed: false,
+        author: "",
+        activeVideoId: null, // Single-video route spotlight!
+        searchQuery: "",
+        footerCollapsed: false,
+        selectedNodeId: null,
+        hoverNodeId: null,
+        tx: 0,
+        ty: 0,
+        scale: 1,
+      };
+
+      const nodeById = {};
+      const stageById = {};
+      BUNDLE.stages.forEach((s) => (stageById[s.id] = s));
+      BUNDLE.nodes.forEach((n) => (nodeById[n.id] = n));
+
+      // Precompute searchable text blob per node
+      const nodeSearchBlob = {};
+      BUNDLE.nodes.forEach((n) => {
+        const parts = [
+          n.id, n.title, n.tag, n.summary,
+          ...(n.video_examples || []).map((e) => `${e.technique_ru || ""} ${e.verbatim_hint || ""} ${(BUNDLE.videos[e.video_id] || {}).title || ""} ${(BUNDLE.videos[e.video_id] || {}).author || ""}`),
+          ...(n.tg_insights || []).map((t) => `${t.note_ru || ""} ${t.author_label || ""}`),
+          ...(n.owner_lessons || []).map((l) => `${l.source_key} ${l.title_ru || ""} ${l.warning_ru || ""}`),
+        ];
+        nodeSearchBlob[n.id] = parts.join(" ").toLowerCase();
+      });
+
+      // Columnar DAG layout
+      const nodesByStage = {};
+      BUNDLE.stages.forEach((s) => (nodesByStage[s.id] = []));
+      BUNDLE.nodes.forEach((n) => { if (nodesByStage[n.stage]) nodesByStage[n.stage].push(n); });
+
+      const pos = {};
+      let maxColHeight = 0;
+      BUNDLE.stages.forEach((stage) => {
+        const list = nodesByStage[stage.id] || [];
+        const colH = list.length * NODE_H + Math.max(0, list.length - 1) * ROW_GAP;
+        if (colH > maxColHeight) maxColHeight = colH;
+      });
+
+      const WORLD_W = PAD_X * 2 + BUNDLE.stages.length * NODE_W + Math.max(0, BUNDLE.stages.length - 1) * COL_GAP;
+      const WORLD_H = PAD_TOP + maxColHeight + 60;
+
+      BUNDLE.stages.forEach((stage, colIdx) => {
+        const list = nodesByStage[stage.id] || [];
+        const x = PAD_X + colIdx * COL_PITCH;
+        const colH = list.length * NODE_H + Math.max(0, list.length - 1) * ROW_GAP;
+        const startY = PAD_TOP + Math.round((maxColHeight - colH) / 2);
+        list.forEach((n, rowIdx) => {
+          pos[n.id] = { x, y: startY + rowIdx * (NODE_H + ROW_GAP), col: colIdx, row: rowIdx };
+        });
+      });
+
+      // Topbar metadata
+      const meta = BUNDLE.meta;
+      document.getElementById("atlas-title").textContent = meta.title || "Visual Production Atlas";
+      document.getElementById("atlas-stats").textContent =
+        `${meta.video_count} видео · ${meta.tg_channel_count} TG · ${meta.lesson_count} уроков · до ${BUNDLE.corpus_max_date}`;
+
+      const switcher = document.getElementById("mode-switcher");
+      (BUNDLE.stories || []).forEach((st) => {
+        const btn = document.createElement("button");
+        btn.className = "seg-btn";
+        btn.dataset.mode = st.story_id;
+        btn.textContent = `🎬 История: ${st.title}`;
+        switcher.appendChild(btn);
+      });
+
+      const authorSel = document.getElementById("author-filter");
+      (BUNDLE.authors || []).forEach((a) => {
+        const opt = document.createElement("option");
+        opt.value = a.author;
+        opt.textContent = `${a.author} (${a.count})`;
+        authorSel.appendChild(opt);
+      });
+
+      // Render static stage headers
+      const stagesLayer = document.getElementById("stages-layer");
+      BUNDLE.stages.forEach((stage, colIdx) => {
+        const x = PAD_X + colIdx * COL_PITCH;
+        const bg = document.createElement("div");
+        bg.className = "stage-col-bg";
+        bg.style.left = `${x - 14}px`;
+        bg.style.top = `14px`;
+        bg.style.width = `${NODE_W + 28}px`;
+        bg.style.height = `${WORLD_H - 28}px`;
+        stagesLayer.appendChild(bg);
+
+        const hdr = document.createElement("div");
+        hdr.className = "stage-header";
+        hdr.style.left = `${x - 6}px`;
+        hdr.style.top = `20px`;
+        hdr.style.width = `${NODE_W + 12}px`;
+        hdr.innerHTML = `
+          <div class="stage-code">ЭТАП ${escapeHtml(stage.code)}</div>
+          <div class="stage-title">${escapeHtml(stage.title)}</div>
+          <div class="stage-sub">${escapeHtml(stage.subtitle || "")}</div>
+        `;
+        stagesLayer.appendChild(hdr);
+      });
+
+      const edgesSvg = document.getElementById("edges-svg");
+      edgesSvg.setAttribute("width", WORLD_W);
+      edgesSvg.setAttribute("height", WORLD_H);
+
+      const nodesLayer = document.getElementById("nodes-layer");
+      const maxVideosInNode = Math.max(1, ...BUNDLE.nodes.map((n) => n.stats.video_count || 0));
+      const maxEdgeWeight = Math.max(1, BUNDLE.meta.max_edge_weight || 1);
+
+      function escapeHtml(s) {
+        return String(s ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function fmtTime(sec) {
+        const s = Math.max(0, Math.round(Number(sec) || 0));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+      }
+
+      function fmtMonth(iso) {
+        if (!iso) return "нет";
+        const months = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+        const [y, m] = iso.split("-");
+        const mi = parseInt(m, 10) - 1;
+        return mi >= 0 && mi < 12 ? `${months[mi]} ${y}` : iso;
+      }
+
+      function freshnessColor(band) {
+        if (band === "fresh") return "#34d399";
+        if (band === "steady") return "#f59e0b";
+        if (band === "aging") return "#64748b";
+        return "#475569";
+      }
+
+      function currentStory() {
+        if (state.mode === "landscape" || state.activeVideoId) return null;
+        return (BUNDLE.stories || []).find((s) => s.story_id === state.mode) || null;
+      }
+
+      function activeRoutes(story) {
+        if (!story) return [];
+        if (state.activeRoute === "all") return story.routes || [];
+        return (story.routes || []).filter((r) => r.id === state.activeRoute);
+      }
+
+      function activeVideoTrail() {
+        if (!state.activeVideoId) return null;
+        const v = BUNDLE.videos[state.activeVideoId];
+        if (!v) return null;
+        const backbone = v.primary_backbone || v.route_nodes || [];
+        const edges = [];
+        for (let i = 0; i < backbone.length - 1; i++) edges.push([backbone[i], backbone[i + 1]]);
+        return { video: v, backbone, secondary: v.secondary_nodes || [], edges };
+      }
+
+      function authorData() {
+        if (!state.author || state.activeVideoId) return null;
+        const rec = (BUNDLE.authors || []).find((a) => a.author === state.author);
+        if (!rec) return null;
+        const hitNodes = new Set();
+        const hitEdges = new Set();
+        const edgeWeights = new Map();
+        rec.video_ids.forEach((vid) => {
+          const v = BUNDLE.videos[vid];
+          if (!v) return;
+          const bb = v.primary_backbone || v.route_nodes || [];
+          bb.forEach((nid) => hitNodes.add(nid));
+          (v.secondary_nodes || []).forEach((nid) => hitNodes.add(nid));
+          for (let i = 0; i < bb.length - 1; i++) {
+            const k = `${bb[i]}->${bb[i + 1]}`;
+            hitEdges.add(k);
+            edgeWeights.set(k, (edgeWeights.get(k) || 0) + 1);
+          }
+        });
+        return { author: rec.author, videoCount: rec.video_ids.length, hitNodes, hitEdges, edgeWeights };
+      }
+
+      function searchHits() {
+        const q = state.searchQuery.trim().toLowerCase();
+        if (!q) return null;
+        const terms = q.split(/\s+/).filter(Boolean);
+        const hits = new Set();
+        BUNDLE.nodes.forEach((n) => {
+          const blob = nodeSearchBlob[n.id] || "";
+          if (terms.every((t) => blob.includes(t))) hits.add(n.id);
+        });
+        return hits;
+      }
+
+      function bezierGeom(fromId, toId, laneOffset = 0, badgeSide = "mid") {
+        const a = pos[fromId];
+        const b = pos[toId];
+        if (!a || !b) return { d: "", mx: 0, my: 0, maskAttr: "" };
+        const x1 = a.x + NODE_W;
+        const y1 = a.y + NODE_H / 2 + laneOffset;
+        const x2 = b.x;
+        const y2 = b.y + NODE_H / 2 + laneOffset;
+        const colSpan = Math.abs(b.col - a.col);
+        const dx = Math.max(54, Math.abs(x2 - x1) * 0.44);
+        let arcY = 0;
+        if (colSpan > 1) {
+          const midY = (y1 + y2) / 2;
+          arcY = midY < WORLD_H * 0.5 ? -18 * (colSpan - 1) : 18 * (colSpan - 1);
+        }
+        const cx1 = x1 + dx, cy1 = y1 + arcY;
+        const cx2 = x2 - dx, cy2 = y2 + arcY;
+        const evalAt = (t) => {
+          const u = 1 - t;
+          return {
+            x: u * u * u * x1 + 3 * u * u * t * cx1 + 3 * u * t * t * cx2 + t * t * t * x2,
+            y: u * u * u * y1 + 3 * u * u * t * cy1 + 3 * u * t * t * cy2 + t * t * t * y2,
+          };
+        };
+        let pt;
+        if (colSpan > 1) {
+          const targetX = badgeSide === "in" ? x2 - COL_GAP * 0.5 : x1 + COL_GAP * 0.5;
+          let lo = 0, hi = 1;
+          for (let i = 0; i < 12; i++) {
+            const mid = (lo + hi) / 2;
+            if (evalAt(mid).x < targetX) lo = mid; else hi = mid;
+          }
+          pt = evalAt((lo + hi) / 2);
+        } else {
+          pt = evalAt(0.5);
+        }
+        const maskAttr = b.col - a.col > 1 ? ` mask="url(#mask-skip-${a.col}-${b.col})"` : "";
+        return { d: `M ${x1} ${y1} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${x2} ${y2}`, mx: pt.x, my: pt.y, maskAttr };
+      }
+
+      // Precompute Freshness Lens Legend
+      const freshCounts = { fresh: 0, steady: 0, aging: 0, empty: 0 };
+      BUNDLE.nodes.forEach((n) => {
+        const b = (n.stats && n.stats.freshness_band) || "empty";
+        if (b in freshCounts) freshCounts[b] += 1;
+        else freshCounts.empty += 1;
+      });
+      const freshLegendEl = document.getElementById("fresh-legend");
+      freshLegendEl.innerHTML = `
+        <div class="fl-items">
+          <span class="fl-label">🔥 Свежесть по дате выхода видео (отн. ${escapeHtml(BUNDLE.corpus_max_date)}):</span>
+          <span class="fl-item"><span class="fl-swatch fl-sw-fresh"></span>≤ 45 дн. — актуально <span class="fl-count">(${freshCounts.fresh})</span></span>
+          <span class="fl-item"><span class="fl-swatch fl-sw-steady"></span>46–120 дн. — 1.5–4 мес. <span class="fl-count">(${freshCounts.steady})</span></span>
+          <span class="fl-item"><span class="fl-swatch fl-sw-aging"></span>&gt; 120 дн. — старше 4 мес. <span class="fl-count">(${freshCounts.aging})</span></span>
+          <span class="fl-item"><span class="fl-swatch fl-sw-empty"></span>нет видео <span class="fl-count">(${freshCounts.empty})</span></span>
+        </div>
+        <button class="fl-close" id="fl-close-btn">× Скрыть</button>
+      `;
+      document.getElementById("fl-close-btn").onclick = () => {
+        state.freshLegendDismissed = true;
+        renderSubBars();
+        requestAnimationFrame(fitToViewport);
+      };
+
+      function syncChromeOffsets() {
+        const tb = document.getElementById("topbar");
+        const fl = document.getElementById("fresh-legend");
+        const sb = document.getElementById("storybar");
+        const tbH = tb ? Math.ceil(tb.getBoundingClientRect().height) : 54;
+        const flH = (fl && fl.classList.contains("visible")) ? Math.ceil(fl.getBoundingClientRect().height) : 0;
+        const sbH = (sb && sb.classList.contains("visible")) ? Math.ceil(sb.getBoundingClientRect().height) : 0;
+        document.documentElement.style.setProperty("--topbar-h", `${tbH}px`);
+        document.documentElement.style.setProperty("--storybar-top", `${tbH + flH}px`);
+        document.documentElement.style.setProperty("--chrome-top", `${tbH + flH + sbH}px`);
+      }
+
+      function renderSubBars() {
+        const story = currentStory();
+        const vTrail = activeVideoTrail();
+        const bar = document.getElementById("storybar");
+        const viewport = document.getElementById("viewport");
+        const drawer = document.getElementById("drawer");
+        const footer = document.getElementById("story-footer");
+        const legend = document.getElementById("legend-hint");
+        const storyMetaEl = document.getElementById("story-meta");
+
+        freshLegendEl.classList.toggle("visible", state.lens === "fresh" && !state.freshLegendDismissed);
+
+        const hasDrawer = Boolean(state.selectedNodeId);
+        viewport.classList.toggle("with-drawer", hasDrawer);
+        footer.classList.toggle("with-drawer", hasDrawer);
+        legend.classList.toggle("with-drawer", hasDrawer);
+        legend.classList.toggle("hidden", Boolean(story) && (hasDrawer || window.innerWidth < 1440));
+
+        if (vTrail) {
+          bar.classList.add("visible", "vtrail-mode");
+          footer.classList.remove("visible");
+
+          const v = vTrail.video;
+          const ytUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(v.video_id)}`;
+          const secLegend = vTrail.secondary.length > 0
+            ? `<span class="vtl-item"><span class="vtl-box"></span>Попутно на этапе (${vTrail.secondary.length})</span>`
+            : "";
+          document.getElementById("route-pills").innerHTML = `
+            <div class="video-trail-banner">
+              <span class="video-trail-badge">🧭 МАРШРУТ ВИДЕО</span>
+              <strong title="${escapeHtml(v.title)}">${escapeHtml(v.title)}</strong>
+              <span style="color:var(--text-dim)">${escapeHtml(v.author)} · ${escapeHtml(v.published_at)}</span>
+              <span class="vtrail-key">
+                <span class="vtl-item"><span class="vtl-line"></span>Основной (${vTrail.backbone.length})</span>
+                ${secLegend}
+              </span>
+              <a class="yt-link" href="${ytUrl}" target="_blank" rel="noopener noreferrer">▶ YouTube</a>
+            </div>
+          `;
+          storyMetaEl.title = "";
+          storyMetaEl.innerHTML = `<button class="btn-clear-trail" id="clear-vtrail-btn" title="Сбросить маршрут видео">× Сбросить</button>`;
+          document.getElementById("clear-vtrail-btn").onclick = () => {
+            state.activeVideoId = null;
+            renderAll();
+            requestAnimationFrame(fitToViewport);
+          };
+          syncChromeOffsets();
+          return;
+        }
+
+        bar.classList.remove("vtrail-mode");
+
+        if (!story) {
+          bar.classList.remove("visible");
+          footer.classList.remove("visible");
+          storyMetaEl.title = "";
+          syncChromeOffsets();
+          return;
+        }
+
+        bar.classList.add("visible");
+        footer.classList.add("visible");
+
+        const pillsEl = document.getElementById("route-pills");
+        pillsEl.innerHTML = "";
+
+        const allBtn = document.createElement("button");
+        allBtn.className = `route-pill ${state.activeRoute === "all" ? "active" : ""}`;
+        allBtn.style.setProperty("--route-color", "#e2e8f0");
+        allBtn.innerHTML = `Сравнить все (${story.routes.length} русла)`;
+        allBtn.onclick = () => { state.activeRoute = "all"; renderAll(); };
+        pillsEl.appendChild(allBtn);
+
+        story.routes.forEach((rt) => {
+          const b = document.createElement("button");
+          b.className = `route-pill ${state.activeRoute === rt.id ? "active" : ""}`;
+          b.style.setProperty("--route-color", rt.color);
+          b.innerHTML = `<span class="route-swatch" style="--route-color:${rt.color}"></span>${escapeHtml(rt.short_label || rt.label)}`;
+          b.onclick = () => { state.activeRoute = rt.id; renderAll(); };
+          pillsEl.appendChild(b);
+        });
+
+        storyMetaEl.title = `${story.title}${story.subtitle ? " · " + story.subtitle : ""}`;
+        storyMetaEl.innerHTML =
+          `<span><strong>${escapeHtml(story.title)}</strong> · ${escapeHtml(story.subtitle || "")}</span>`;
+
+        const cardsHtml = story.routes.map((rt) => {
+          const isAct = state.activeRoute === rt.id;
+          return `
+            <div class="sf-card ${isAct ? "active" : ""}" style="--rc:${rt.color}" data-rid="${escapeHtml(rt.id)}">
+              <div class="sf-title">${escapeHtml(rt.label)}</div>
+              <div class="sf-meta">${escapeHtml(rt.budget_est)} · ${escapeHtml(rt.time_est)}</div>
+              <div class="sf-desc">${escapeHtml(rt.summary)}</div>
+            </div>
+          `;
+        }).join("");
+
+        footer.classList.toggle("collapsed", state.footerCollapsed);
+        footer.innerHTML = `
+          <div class="sf-topbar">
+            <div class="sf-rnd-inline" title="${escapeHtml(story.rnd_test_zero || "")}"><strong>⚡ Тест №0:</strong> ${escapeHtml(story.rnd_test_zero || "")}</div>
+            <button class="sf-toggle" id="sf-toggle-btn">${state.footerCollapsed ? "Развернуть русла" : "Свернуть"}</button>
+          </div>
+          <div class="sf-grid">${cardsHtml}</div>
+        `;
+        footer.querySelector("#sf-toggle-btn").onclick = () => {
+          state.footerCollapsed = !state.footerCollapsed;
+          renderSubBars();
+          requestAnimationFrame(fitToViewport);
+        };
+        footer.querySelectorAll(".sf-card").forEach((el) => {
+          el.onclick = () => {
+            const rid = el.dataset.rid;
+            state.activeRoute = state.activeRoute === rid ? "all" : rid;
+            renderAll();
+          };
+        });
+        syncChromeOffsets();
+      }
+
+      function renderEdges() {
+        const story = currentStory();
+        const routes = activeRoutes(story);
+        const vTrail = activeVideoTrail();
+        const auth = authorData();
+        const hover = state.hoverNodeId;
+        const sHits = searchHits();
+
+        const skipMasks = [];
+        for (let c1 = 0; c1 < BUNDLE.stages.length; c1++) {
+          for (let c2 = c1 + 2; c2 < BUNDLE.stages.length; c2++) {
+            const cutouts = [];
+            for (let cm = c1 + 1; cm < c2; cm++) {
+              const cx = PAD_X + cm * COL_PITCH - 14;
+              cutouts.push(`<rect x="${cx}" y="14" width="${NODE_W + 28}" height="${WORLD_H - 28}" rx="14" ry="14" fill="#000000" />`);
+            }
+            skipMasks.push(`
+              <mask id="mask-skip-${c1}-${c2}" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="-200" y="-200" width="${WORLD_W + 400}" height="${WORLD_H + 400}">
+                <rect x="-200" y="-200" width="${WORLD_W + 400}" height="${WORLD_H + 400}" fill="#ffffff" />
+                ${cutouts.join("")}
+              </mask>
+            `);
+          }
+        }
+
+        const defs = `
+          <defs>
+            <marker id="arr-hw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+              <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="rgba(56,189,248,0.65)" />
+            </marker>
+            <marker id="arr-lit" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+              <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#38bdf8" />
+            </marker>
+            <marker id="arr-auth" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+              <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#e9d5ff" />
+            </marker>
+            ${skipMasks.join("")}
+          </defs>
+        `;
+        const parts = [defs];
+        const hoverBadges = [];
+
+        // 1. Empirical corpus edges (forward-only)
+        BUNDLE.edges.forEach((e) => {
+          if (!pos[e.from] || !pos[e.to]) return;
+          const key = `${e.from}->${e.to}`;
+          const isHoverLit = hover && (e.from === hover || e.to === hover);
+          const isHighway = e.weight >= 3;
+          const isAuthHit = auth && auth.hitEdges.has(key);
+
+          // In landscape with highwaysOnly ON, hide minor weight<3 trails unless hovered or author-filtered
+          if (!story && !vTrail && !auth && state.highwaysOnly && !isHighway && !isHoverLit) {
+            return;
+          }
+          // When Author filter is active, hide non-author minor edges and never light up foreign edges on hover
+          if (!story && !vTrail && auth && !isAuthHit) {
+            if (isHighway) {
+              const geomBg = bezierGeom(e.from, e.to, 0);
+              parts.push(`<g${geomBg.maskAttr}><path class="edge-minor edge-dim" d="${geomBg.d}" stroke-width="1.2" /></g>`);
+            }
+            return;
+          }
+          // In story or video-trail mode, keep background ultra-quiet
+          if ((story || vTrail) && !isHighway && !isHoverLit) return;
+
+          const badgeSide = isHoverLit && e.to === hover ? "in" : "out";
+          const geom = bezierGeom(e.from, e.to, 0, badgeSide);
+          const norm = Math.sqrt(e.weight / maxEdgeWeight);
+          const sw = 1.4 + norm * 3.8;
+
+          if (!story && !vTrail && auth && isAuthHit) {
+            const authW = auth.edgeWeights.get(key) || 1;
+            if (isHoverLit) {
+              parts.push(`<g${geom.maskAttr}><path class="edge-author-lit" d="${geom.d}" stroke-width="3.2" marker-end="url(#arr-auth)" /></g>`);
+              hoverBadges.push({ x: geom.mx, y: geom.my, label: `${authW}`, isAuthor: true });
+            } else {
+              parts.push(`<g${geom.maskAttr}><path class="edge-author" d="${geom.d}" /></g>`);
+            }
+          } else if (isHoverLit && !story && !vTrail) {
+            parts.push(`<g${geom.maskAttr}><path class="edge-hover-lit" d="${geom.d}" stroke-width="${Math.max(2.6, sw)}" marker-end="url(#arr-lit)" /></g>`);
+            hoverBadges.push({ x: geom.mx, y: geom.my, label: `${e.weight}`, isAuthor: false });
+          } else if (story || vTrail || (hover && !isHoverLit) || sHits) {
+            parts.push(`<g${geom.maskAttr}><path class="edge-minor edge-dim" d="${geom.d}" stroke-width="${Math.max(1.1, sw * 0.7)}" /></g>`);
+          } else if (isHighway) {
+            const alpha = (0.28 + norm * 0.36).toFixed(2);
+            parts.push(
+              `<g${geom.maskAttr}>` +
+                `<path class="edge-highway-glow" d="${geom.d}" stroke-width="${sw + 4}" />` +
+                `<path class="edge-highway" d="${geom.d}" stroke="rgba(56,189,248,${alpha})" stroke-width="${sw}" marker-end="url(#arr-hw)" />` +
+              `</g>`
+            );
+          } else {
+            parts.push(`<g${geom.maskAttr}><path class="edge-minor" d="${geom.d}" stroke-width="1.25" /></g>`);
+          }
+        });
+
+        // 2. Active Single-Video Trail stream
+        if (vTrail) {
+          vTrail.edges.forEach(([a, b]) => {
+            const geom = bezierGeom(a, b, 0);
+            parts.push(
+              `<g${geom.maskAttr}>` +
+                `<path class="edge-stream-glow" d="${geom.d}" stroke="#a78bfa" stroke-width="8.5" />` +
+                `<path class="edge-stream-track" d="${geom.d}" stroke="#a78bfa" stroke-width="3.4" />` +
+                `<path class="edge-stream-flow" d="${geom.d}" stroke="#ffffff" stroke-width="2" />` +
+              `</g>`
+            );
+          });
+        }
+
+        // 3. Story animated streams with parallel lane offset on shared edges
+        if (story && routes.length > 0) {
+          const edgeOcc = {};
+          routes.forEach((rt) => {
+            (rt.edges || []).forEach(([a, b]) => {
+              const k = `${a}->${b}`;
+              (edgeOcc[k] = edgeOcc[k] || []).push(rt.id);
+            });
+          });
+          routes.forEach((rt) => {
+            (rt.edges || []).forEach(([a, b]) => {
+              const k = `${a}->${b}`;
+              const users = edgeOcc[k] || [rt.id];
+              const idx = users.indexOf(rt.id);
+              const offset = users.length > 1 ? (idx - (users.length - 1) / 2) * 9 : 0;
+              const geom = bezierGeom(a, b, offset);
+              const baseW = routes.length === 1 ? 3.5 : 2.8;
+              parts.push(
+                `<g${geom.maskAttr}>` +
+                  `<path class="edge-stream-glow" d="${geom.d}" stroke="${rt.color}" stroke-width="${baseW + 5}" />` +
+                  `<path class="edge-stream-track" d="${geom.d}" stroke="${rt.color}" stroke-width="${baseW}" />` +
+                  `<path class="edge-stream-flow" d="${geom.d}" stroke="#ffffff" stroke-width="${Math.max(1.7, baseW - 1)}" />` +
+                `</g>`
+              );
+            });
+          });
+        }
+
+        // 4. Hover edge-weight badges (gently separate colliding pills in same inter-column gap)
+        hoverBadges.sort((a, b) => a.x - b.x || a.y - b.y);
+        for (let i = 1; i < hoverBadges.length; i++) {
+          for (let j = 0; j < i; j++) {
+            if (Math.abs(hoverBadges[i].x - hoverBadges[j].x) < 24 && Math.abs(hoverBadges[i].y - hoverBadges[j].y) < 19) {
+              hoverBadges[i].y = hoverBadges[j].y + 20;
+            }
+          }
+        }
+        hoverBadges.forEach((b) => {
+          const bw = Math.max(26, Math.round(b.label.length * 7 + 14));
+          const cls = b.isAuthor ? " author" : "";
+          parts.push(`<rect class="edge-label-bg${cls}" x="${b.x - bw / 2}" y="${b.y - 9}" width="${bw}" height="18" rx="9" />`);
+          parts.push(`<text class="edge-label-text${cls}" x="${b.x}" y="${b.y}">${escapeHtml(b.label)}</text>`);
+        });
+
+        edgesSvg.innerHTML = parts.join("");
+      }
+
+      function renderNodes() {
+        const story = currentStory();
+        const routes = activeRoutes(story);
+        const vTrail = activeVideoTrail();
+        const auth = authorData();
+        const sHits = searchHits();
+
+        const nodeRouteMap = {};
+        if (story) {
+          routes.forEach((rt) => {
+            (rt.nodes || []).forEach((nid) => {
+              (nodeRouteMap[nid] = nodeRouteMap[nid] || []).push({
+                color: rt.color,
+                label: rt.label,
+                note: (rt.node_notes || {})[nid] || {},
+              });
+            });
+          });
+        } else if (vTrail) {
+          vTrail.backbone.forEach((nid, i) => {
+            nodeRouteMap[nid] = [{
+              color: "#a78bfa",
+              label: vTrail.video.title,
+              note: { step: String(i + 1), tag: `Шаг ${i + 1} маршрута видео` },
+            }];
+          });
+        }
+
+        const hoverNeighbors = new Set();
+        if (state.hoverNodeId && !story && !vTrail) {
+          hoverNeighbors.add(state.hoverNodeId);
+          BUNDLE.edges.forEach((e) => {
+            if (e.from === state.hoverNodeId) hoverNeighbors.add(e.to);
+            if (e.to === state.hoverNodeId) hoverNeighbors.add(e.from);
+          });
+        }
+
+        nodesLayer.innerHTML = "";
+        BUNDLE.nodes.forEach((n) => {
+          const p = pos[n.id];
+          if (!p) return;
+          const st = n.stats;
+          const rHits = nodeRouteMap[n.id] || [];
+          const isStreamActive = rHits.length > 0;
+          const isVSecondary = vTrail && vTrail.secondary.includes(n.id);
+
+          const card = document.createElement("div");
+          const classes = ["node-card"];
+          if (state.selectedNodeId === n.id) classes.push("selected");
+
+          if (story || vTrail) {
+            if (isStreamActive) {
+              classes.push("story-active");
+              card.style.setProperty("--node-route-color", rHits[0].color);
+            } else if (isVSecondary) {
+              classes.push("video-secondary");
+            } else {
+              classes.push("dimmed");
+            }
+          } else if (sHits) {
+            if (sHits.has(n.id)) classes.push("search-hit");
+            else classes.push("dimmed");
+          } else if (auth) {
+            if (auth.hitNodes.has(n.id)) classes.push("author-hit");
+            else classes.push("dimmed");
+          } else if (state.hoverNodeId && !hoverNeighbors.has(n.id)) {
+            classes.push("dimmed");
+          }
+
+          if (state.lens === "fresh") {
+            classes.push(`lens-fresh-${st.freshness_band}`);
+          } else if (state.lens === "lessons") {
+            if (st.lesson_count > 0) classes.push("lens-lessons-hit");
+            else if (!isStreamActive) classes.push("dimmed");
+          } else if (state.lens === "thin") {
+            if (st.is_thin) classes.push("lens-thin-hit");
+            else if (!isStreamActive) classes.push("dimmed");
+          }
+
+          card.className = classes.join(" ");
+          card.style.left = `${p.x}px`;
+          card.style.top = `${p.y}px`;
+          card.style.width = `${NODE_W}px`;
+          card.style.height = `${NODE_H}px`;
+
+          const badgesHtml = isStreamActive
+            ? rHits.map(({ color, label, note }) =>
+                `<span class="step-badge" style="--b-color:${color}" title="${escapeHtml(label)}">${escapeHtml(note.step || "•")}</span>`
+              ).join("")
+            : (isVSecondary
+                ? `<span class="step-badge sec-badge" title="Попутно разобрано в этом видео (параллельно основному шагу этапа)">+</span>`
+                : "");
+
+          let calloutHtml = "";
+          if (isStreamActive) {
+            const firstNote = rHits[0].note;
+            const anyRnd = rHits.some((h) => h.note && h.note.rnd_test);
+            const tagText = firstNote.tag || (rHits.length > 1 ? `Общий узел (${rHits.length} русла)` : "");
+            if (tagText) {
+              calloutHtml = `<div class="story-callout ${anyRnd ? "rnd" : ""}">${escapeHtml(tagText)}</div>`;
+            }
+          } else if (isVSecondary) {
+            calloutHtml = `<div class="story-callout sec-video">Попутно разобрано в ролике</div>`;
+          }
+
+          const fillPct = Math.round(((st.video_count || 0) / maxVideosInNode) * 100);
+          const fCol = freshnessColor(st.freshness_band);
+
+          card.innerHTML = `
+            <div>
+              <div class="node-top">
+                <div class="node-title">${escapeHtml(n.title)}</div>
+                ${badgesHtml ? `<div class="route-badges">${badgesHtml}</div>` : ""}
+              </div>
+              ${calloutHtml || `<div class="node-tag">${escapeHtml(n.tag || "")}</div>`}
+            </div>
+            <div class="node-metrics">
+              <div class="metric-left">
+                <span class="m-pill" title="Видео VideoHub">📹 ${st.video_count}</span>
+                <span class="m-pill" title="Заметки TG-практиков">💬 ${st.tg_count}</span>
+                ${st.lesson_count > 0 ? `<span class="m-lesson" title="Личные уроки владельца">⚡${st.lesson_count}</span>` : ""}
+              </div>
+              <span class="fresh-dot" style="--f-color:${fCol}" title="Самое свежее видео по дате публикации">${fmtMonth(st.latest_published_at)}</span>
+            </div>
+            <div class="density-bar"><div class="density-fill" style="width:${fillPct}%"></div></div>
+          `;
+
+          card.addEventListener("mouseenter", () => {
+            if (state.hoverNodeId !== n.id) {
+              state.hoverNodeId = n.id;
+              renderEdges();
+            }
+          });
+          card.addEventListener("mouseleave", () => {
+            if (state.hoverNodeId === n.id) {
+              state.hoverNodeId = null;
+              renderEdges();
+            }
+          });
+          card.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            openDrawer(n.id);
+          });
+
+          nodesLayer.appendChild(card);
+        });
+      }
+
+      function toggleVideoTrail(vid) {
+        state.activeVideoId = state.activeVideoId === vid ? null : vid;
+        renderAll();
+        requestAnimationFrame(fitToViewport);
+      }
+
+      function openDrawer(nodeId) {
+        const wasClosed = !state.selectedNodeId;
+        state.selectedNodeId = nodeId;
+        const n = nodeById[nodeId];
+        if (!n) return;
+        const stage = stageById[n.stage] || {};
+        const st = n.stats;
+
+        document.getElementById("d-stage").textContent = `Этап ${stage.code || ""} · ${stage.title || ""}`;
+        document.getElementById("d-title").textContent = n.title;
+        document.getElementById("d-summary").textContent = n.summary;
+
+        const badges = [
+          `📹 ${st.video_count} видео (${st.primary_video_count} осн.)`,
+          `💬 ${st.tg_count} TG`,
+          `⚡ ${st.lesson_count} уроков`,
+          `Свежесть: ${st.latest_published_at || "нет"}`,
+        ];
+        if (st.dominant_version_lock) badges.push(`version_lock: ${st.dominant_version_lock}`);
+        if (st.is_thin) badges.push(`⚠ тонкая ветка`);
+        document.getElementById("d-badges").innerHTML = badges
+          .map((b) => `<span class="d-badge">${escapeHtml(b)}</span>`)
+          .join("");
+
+        const sections = [];
+
+        // 1. Story notes
+        const story = currentStory();
+        if (story) {
+          const hits = (story.routes || [])
+            .filter((rt) => (rt.nodes || []).includes(nodeId))
+            .map((rt) => ({ rt, note: (rt.node_notes || {})[nodeId] || {} }));
+          if (hits.length > 0) {
+            const html = hits.map(({ rt, note }) => `
+              <div class="story-note-card" style="--rc:${rt.color}">
+                <div class="sn-head" style="color:${rt.color}">
+                  <span>Шаг ${escapeHtml(note.step || "—")} · ${escapeHtml(rt.label)}</span>
+                  ${note.rnd_test ? `<span>⚡ R&D Тест №0</span>` : ""}
+                </div>
+                <div class="sn-how">${escapeHtml(note.how || "")}</div>
+                ${note.watch_out ? `<div class="sn-watch">⚠️ ${escapeHtml(note.watch_out)}</div>` : ""}
+              </div>
+            `).join("");
+            sections.push(`<div><div class="sec-title"><span>🎬 В истории «${escapeHtml(story.title)}»</span></div>${html}</div>`);
+          }
+        }
+
+        // 2. Owner lessons
+        if (n.owner_lessons && n.owner_lessons.length > 0) {
+          const html = n.owner_lessons.map((l) => `
+            <div class="lesson-card">
+              <div class="lesson-meta">${escapeHtml(l.source_key)} · ${escapeHtml(l.project)} · ${escapeHtml(l.date)}</div>
+              <div class="lesson-title">${escapeHtml(l.title_ru)}</div>
+              ${l.warning_ru ? `<div class="lesson-warn">${escapeHtml(l.warning_ru)}</div>` : ""}
+            </div>
+          `).join("");
+          sections.push(`<div><div class="sec-title"><span>⚡ Твои личные уроки (${n.owner_lessons.length})</span></div>${html}</div>`);
+        }
+
+        // 3. VideoHub examples with BOTH "🧭 Маршрут" and "▶ YouTube MM:SS"
+        if (n.video_examples && n.video_examples.length > 0) {
+          const html = n.video_examples.map((ex) => {
+            const v = BUNDLE.videos[ex.video_id] || {};
+            const ts = Math.max(0, Math.round(Number(ex.timestamp_s) || 0));
+            const ytUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(ex.video_id)}&t=${ts}s`;
+            const isAct = state.activeVideoId === ex.video_id;
+            return `
+              <div class="vid-card">
+                <div class="vid-top">
+                  <span class="vid-author">${escapeHtml(v.author || "")}</span>
+                  <span>${escapeHtml(v.published_at || "")}</span>
+                </div>
+                <div class="vid-title">${escapeHtml(v.title || ex.video_id)}</div>
+                <div class="vid-tech">${escapeHtml(ex.technique_ru || "")}</div>
+                ${ex.verbatim_hint ? `<div class="vid-prompt">${escapeHtml(ex.verbatim_hint)}</div>` : ""}
+                <div class="vid-actions">
+                  <span style="color:var(--text-muted)">${escapeHtml(ex.source_key || "")}</span>
+                  <div class="vid-btn-group">
+                    <button class="trail-btn ${isAct ? "active" : ""}" data-vid="${escapeHtml(ex.video_id)}" title="Подсветить полный маршрут этого видео на карте">🧭 Маршрут</button>
+                    <a class="yt-link" href="${ytUrl}" target="_blank" rel="noopener noreferrer">▶ ${fmtTime(ts)}</a>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join("");
+          sections.push(`<div><div class="sec-title"><span>📹 Кейсы VideoHub (${n.video_examples.length})</span><span>новые сверху</span></div>${html}</div>`);
+        }
+
+        // 4. All videos on this node (click highlights route!)
+        if (n.video_ids && n.video_ids.length > 0) {
+          const chips = n.video_ids.map((vid) => {
+            const v = BUNDLE.videos[vid] || {};
+            const isAct = state.activeVideoId === vid;
+            return `<button class="rv-chip ${isAct ? "active" : ""}" data-vid="${escapeHtml(vid)}" title="Показать маршрут: ${escapeHtml(v.title || vid)}">🧭 ${escapeHtml(v.author || vid)} · ${escapeHtml(v.published_at || "")}</button>`;
+          }).join("");
+          sections.push(`<div><div class="sec-title"><span>🧭 Все ролики на ноде (${n.video_ids.length})</span><span>клик → маршрут</span></div><div class="route-videos-list">${chips}</div></div>`);
+        } else {
+          sections.push(`<div><div class="sec-title"><span>📹 Кейсы VideoHub</span></div><div class="empty-msg">В базе пока нет видео на этой ноде — кандидат на целевой поиск или R&D.</div></div>`);
+        }
+
+        // 5. TG practitioner insights
+        if (n.tg_insights && n.tg_insights.length > 0) {
+          const stanceLabel = { tip: "Приём", skeptic: "Скепсис", cost: "Смета" };
+          const html = n.tg_insights.map((t) => `
+            <div class="tg-card">
+              <div class="tg-head">
+                <span>${escapeHtml(t.author_label || t.expert_id)} · ${escapeHtml(t.source_key)} · ${escapeHtml(t.date)}</span>
+                <span class="stance stance-${escapeHtml(t.stance || "tip")}">${stanceLabel[t.stance] || "Заметка"}</span>
+              </div>
+              <div class="tg-note">${escapeHtml(t.note_ru)}</div>
+            </div>
+          `).join("");
+          sections.push(`<div><div class="sec-title"><span>💬 Голос CG/AI-цеха в Telegram (${n.tg_insights.length})</span></div>${html}</div>`);
+        }
+
+        const bodyEl = document.getElementById("d-body");
+        bodyEl.innerHTML = sections.join("");
+        bodyEl.querySelectorAll("[data-vid]").forEach((btn) => {
+          btn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            toggleVideoTrail(btn.dataset.vid);
+          });
+        });
+
+        document.getElementById("drawer").classList.add("open");
+        renderSubBars();
+        renderNodes();
+        if (wasClosed) {
+          // Wait for viewport CSS split transition to settle, then fit so all 6 stages stay visible!
+          setTimeout(fitToViewport, 240);
+        }
+      }
+
+      function closeDrawer() {
+        state.selectedNodeId = null;
+        document.getElementById("drawer").classList.remove("open");
+        renderSubBars();
+        renderNodes();
+        setTimeout(fitToViewport, 240);
+      }
+
+      function applyTransform() {
+        document.getElementById("world").style.transform = `translate3d(${state.tx}px, ${state.ty}px, 0) scale(${state.scale})`;
+        document.getElementById("zoom-label").textContent = `${Math.round(state.scale * 100)}%`;
+      }
+
+      function fitToViewport() {
+        syncChromeOffsets();
+        const vp = document.getElementById("viewport");
+      vp.addEventListener("transitionend", (ev) => {
+        if (ev.target === vp && ev.propertyName === "right") fitToViewport();
+      });
+        const r = vp.getBoundingClientRect();
+        const footer = document.getElementById("story-footer");
+        const footerH = currentStory() && footer.classList.contains("visible")
+          ? Math.ceil(footer.getBoundingClientRect().height) + 20
+          : 34;
+        const availW = Math.max(300, r.width - 28);
+        const availH = Math.max(220, r.height - footerH - 12);
+        const s = Math.min(availW / WORLD_W, availH / WORLD_H, 1.02);
+        state.scale = Math.max(0.25, Math.min(1.25, s));
+        state.tx = Math.round((r.width - WORLD_W * state.scale) / 2);
+        state.ty = Math.round((r.height - footerH - WORLD_H * state.scale) / 2) + 4;
+        applyTransform();
+      }
+
+      function renderAll() {
+        renderSubBars();
+        renderEdges();
+        renderNodes();
+        if (state.selectedNodeId) openDrawer(state.selectedNodeId);
+      }
+
+      // Wire controls
+      switcher.addEventListener("click", (ev) => {
+        const btn = ev.target.closest(".seg-btn");
+        if (!btn) return;
+        switcher.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.mode = btn.dataset.mode;
+        state.activeRoute = "all";
+        state.activeVideoId = null;
+        renderAll();
+        requestAnimationFrame(fitToViewport);
+      });
+
+      document.getElementById("search-input").addEventListener("input", (ev) => {
+        state.searchQuery = ev.target.value || "";
+        renderEdges();
+        renderNodes();
+      });
+
+      authorSel.addEventListener("change", () => {
+        state.author = authorSel.value;
+        state.activeVideoId = null;
+        if (state.author && state.mode !== "landscape") {
+          state.mode = "landscape";
+          switcher.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.mode === "landscape"));
+        }
+        renderAll();
+      });
+
+      const hwBtn = document.getElementById("btn-highways");
+      hwBtn.addEventListener("click", () => {
+        state.highwaysOnly = !state.highwaysOnly;
+        hwBtn.classList.toggle("active-highways", state.highwaysOnly);
+        hwBtn.textContent = state.highwaysOnly ? "🌊 Магистрали" : "🕸️ Все связи";
+        renderEdges();
+      });
+
+      function toggleLens(name, btnId, activeClass) {
+        const btn = document.getElementById(btnId);
+        btn.addEventListener("click", () => {
+          state.lens = state.lens === name ? null : name;
+          if (state.lens === "fresh") state.freshLegendDismissed = false;
+          document.getElementById("btn-lens-fresh").classList.remove("active-fresh");
+          document.getElementById("btn-lens-lessons").classList.remove("active-lessons");
+          document.getElementById("btn-lens-thin").classList.remove("active-thin");
+          if (state.lens === name) btn.classList.add(activeClass);
+          renderAll();
+          requestAnimationFrame(fitToViewport);
+        });
+      }
+      toggleLens("fresh", "btn-lens-fresh", "active-fresh");
+      toggleLens("lessons", "btn-lens-lessons", "active-lessons");
+      toggleLens("thin", "btn-lens-thin", "active-thin");
+
+      document.getElementById("btn-fit").addEventListener("click", fitToViewport);
+      document.getElementById("d-close").addEventListener("click", closeDrawer);
+
+      // Pan & Zoom
+      const vp = document.getElementById("viewport");
+      vp.addEventListener("transitionend", (ev) => {
+        if (ev.target === vp && ev.propertyName === "right") fitToViewport();
+      });
+      let dragging = false, startX = 0, startY = 0, origTx = 0, origTy = 0;
+
+      vp.addEventListener("mousedown", (ev) => {
+        if (ev.target.closest(".node-card")) return;
+        dragging = true;
+        vp.classList.add("panning");
+        startX = ev.clientX; startY = ev.clientY;
+        origTx = state.tx; origTy = state.ty;
+      });
+      window.addEventListener("mousemove", (ev) => {
+        if (!dragging) return;
+        state.tx = origTx + (ev.clientX - startX);
+        state.ty = origTy + (ev.clientY - startY);
+        applyTransform();
+      });
+      window.addEventListener("mouseup", (ev) => {
+        if (!dragging) return;
+        const moved = Math.hypot(ev.clientX - startX, ev.clientY - startY);
+        dragging = false;
+        vp.classList.remove("panning");
+        if (moved < 4 && state.selectedNodeId) closeDrawer();
+      });
+
+      vp.addEventListener("wheel", (ev) => {
+        ev.preventDefault();
+        const rect = vp.getBoundingClientRect();
+        const mx = ev.clientX - rect.left;
+        const my = ev.clientY - rect.top;
+        const factor = ev.deltaY < 0 ? 1.1 : 0.91;
+        const nextScale = Math.max(0.24, Math.min(2.2, state.scale * factor));
+        const ratio = nextScale / state.scale;
+        state.tx = mx - (mx - state.tx) * ratio;
+        state.ty = my - (my - state.ty) * ratio;
+        state.scale = nextScale;
+        applyTransform();
+      }, { passive: false });
+
+      window.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") {
+          if (state.activeVideoId) { state.activeVideoId = null; renderAll(); }
+          else if (state.selectedNodeId) closeDrawer();
+        }
+      });
+      window.addEventListener("resize", () => {
+        renderSubBars();
+        fitToViewport();
+      });
+
+      if (typeof ResizeObserver !== "undefined") {
+        const chromeObserver = new ResizeObserver(() => syncChromeOffsets());
+        const tbEl = document.getElementById("topbar");
+        const flEl = document.getElementById("fresh-legend");
+        const sbEl = document.getElementById("storybar");
+        if (tbEl) chromeObserver.observe(tbEl);
+        if (flEl) chromeObserver.observe(flEl);
+        if (sbEl) chromeObserver.observe(sbEl);
+      }
+
+      // QA hooks
+      window.__VISUAL_MAP_API__ = {
+        setMode: (mode) => { const b = switcher.querySelector(`[data-mode="${mode}"]`); if (b) b.click(); },
+        setRoute: (rid) => { state.activeRoute = rid; renderAll(); },
+        setLens: (lens) => {
+          state.lens = lens;
+          if (lens === "fresh") state.freshLegendDismissed = false;
+          document.getElementById("btn-lens-fresh").classList.toggle("active-fresh", lens === "fresh");
+          document.getElementById("btn-lens-lessons").classList.toggle("active-lessons", lens === "lessons");
+          document.getElementById("btn-lens-thin").classList.toggle("active-thin", lens === "thin");
+          renderAll();
+          requestAnimationFrame(fitToViewport);
+        },
+        setSearch: (q) => {
+          const inp = document.getElementById("search-input");
+          inp.value = q;
+          state.searchQuery = q;
+          renderEdges();
+          renderNodes();
+        },
+        setVideoTrail: (vid) => { state.activeVideoId = vid; renderAll(); fitToViewport(); },
+        openNode: openDrawer,
+        closeDrawer,
+        fit: fitToViewport,
+      };
+
+      renderAll();
+      fitToViewport();
+    })();
+  </script>
+</body>
+</html>

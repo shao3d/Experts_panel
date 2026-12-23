@@ -19,7 +19,7 @@ other language are forbidden, including short technical notes and automatic
 progress messages. If you notice you wrote in another language, fix the text
 immediately and continue in Russian or English.)
 
-## Рабочее место и активный контур (обновлено 2026-12-20)
+## Рабочее место и активный контур (обновлено 2026-12-23)
 
 - **Основной и единственный рабочий хост:** `aspire:/srv/bh/Experts_panel` —
   здесь ведётся разработка, живут корпус `backend/data/experts.db`, CLI
@@ -42,8 +42,11 @@ immediately and continue in Russian or English.)
      автоматически) и эмбеддинги (`sync_channel_multi_expert.py` +
      `embed_posts.py --continuous`), **без drift-анализа комментариев**.
   3. Ингест YouTube-роликов (`bh-ingest`) + Визуальная матрица
-     (`bh-matrix-merge.py`) и онбординг новых визуальных TG-каналов (лёгкий гейт
-     через Скаут + визуальная таксономия `creative_multimodal`).
+     (`bh-matrix-merge.py`), интерактивный нодовый атлас пайплайнов
+     `visual_map` (`scripts/visual_map_pack.py`, SSOT:
+     `docs/guides/visual-production-atlas.md`) и онбординг новых визуальных
+     TG-каналов (лёгкий гейт через Скаут + визуальная таксономия
+     `creative_multimodal`).
   4. Ежедневные бэкапы БД и матриц на `oracle-micro-2` (`bh-db-snapshot.timer`).
 - **Замороженный контур** (код сохранён в репо, не развёрнут и не поддерживается):
   веб-панель, Panex, Веб-Скаут, Reddit Search V2, drift-анализ комментариев и

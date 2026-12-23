@@ -1,7 +1,7 @@
 # Карта Документации
 
 Status: Active
-Last updated: 2026-12-20
+Last updated: 2026-12-23
 
 Это навигационный слой проекта Experts Panel. Он отвечает на вопрос
 «куда смотреть?», а не пересказывает содержимое всех документов.
@@ -33,6 +33,7 @@ Last updated: 2026-12-20
 | VideoHub / TG-визуалы: полный цикл `Neon High` + `dsh-worker` (51 видео / 1334 сегм., активная очередь пуста) | `.agents/skills/videohub-dsh-worker/SKILL.md` | `/usr/local/bin/dsh-worker`; `docs/guides/video-hub-operator.md`, `docs/architecture/expert-admission-control.md` §16, `docs/guides/add-expert.md`; архив закрытой очереди: `docs/archive/2026-11-30-videohub-ingest-continuation-starter.md` |
 | VideoHub: архитектура, операторский workflow и индекс корпуса | `docs/architecture/video-hub-service.md` | `docs/guides/video-hub-operator.md`, `docs/guides/add-video.md`, `docs/video-hub-index.md` |
 | VideoHub: Knowledge Matrix (гейт до ingest) и watchlist кандидатов | `docs/architecture/expert-admission-control.md` (§16) | `docs/roadmap/video-hub-scaling.md`, `output/video_admission/admission_log.json`, `output/video_admission/video_matrix/video_matrix.md`; слияние: `/usr/local/bin/bh-matrix-merge.py --video-id <id> --apply` (история: `docs/archive/2026-09-20-videohub-knowledge-matrix-proposal.md`) |
+| Visual Production Node Atlas (`visual_map`): интерактивная нодовая карта пайплайнов и ручейков историй | `docs/guides/visual-production-atlas.md` | `scripts/visual_map_pack.py`, `scripts/visual_map_template.html`, `output/visual_map/{graph_schema,corpus_bindings}.json`, `output/visual_map/stories/` |
 
 ### Замороженный контур (код в репо, не развёрнут на `aspire`)
 
@@ -93,6 +94,7 @@ Last updated: 2026-12-20
 | `docs/guides/video-hub-operator.md` | **активен** | Операторский VideoHub workflow (пробация 0.0b, Stage 1/2, приёмка 0.4). |
 | `docs/guides/add-video.md` | **активен** | Короткий flow staging-онбординга видео на `aspire`. |
 | `docs/guides/add-expert.md` | **активен** | Добавление/удаление TG-эксперта и синк эмбеддингов на `aspire`. |
+| `docs/guides/visual-production-atlas.md` | **активен** | Интерактивный нодовый атлас визуального корпуса (`visual_map`), разбор историй и сборка `bundle.js`. |
 | `docs/guides/panex-usage.md` | заморожен | Использование Панэкса из чата или CLI (веб-панель offline). |
 | `docs/guides/scout-web.md` | заморожен | Веб-Скаут (GitHub Pages + API). |
 | `docs/guides/drift-analysis.md` | заморожен | Проверка тематического drift (не используется в активном контуре). |
@@ -123,6 +125,7 @@ SSOT: `docs/architecture/expert-admission-control.md` (для VideoHub — §16)
 | `output/expert_admission/current_coverage.md` | Snapshot покрытия и caveats по данным. |
 | `output/video_admission/video_matrix/video_matrix.md` | Активная Визуальная матрица VideoHub (обновляется через `bh-matrix-merge.py`). |
 | `output/video_admission/admission_log.json` | Единый SSOT вердиктов по видео-кандидатам VideoHub. |
+| `output/visual_map/` (`graph_schema.json`, `corpus_bindings.json`, `stories/*.json`, `bundle.js`, `index.html`) | Локальные приватные данные (включая `lesson:*`) и собранный автономный пакет Visual Production Node Atlas (`scripts/visual_map_pack.py`). |
 
 ## UI And Design System (замороженный контур)
 
@@ -187,6 +190,7 @@ SSOT: `docs/architecture/expert-admission-control.md` (для VideoHub — §16)
 | Expert roster/groups | `docs/architecture/current-expert-roster.md`, `docs/guides/add-expert.md`, `backend/src/expert_groups.py` |
 | VideoHub behavior и `scope` / `coverage` контракт | `docs/architecture/video-hub-service.md`, `docs/guides/video-hub-operator.md` (0.4), `docs/guides/add-video.md` |
 | VideoHub admission gate / video matrix | `docs/architecture/expert-admission-control.md` (§16), `docs/guides/video-hub-operator.md` (0.0b, 0.4); слияние: `/usr/local/bin/bh-matrix-merge.py --video-id <id> --apply` |
+| Visual Production Node Atlas (`visual_map`): схема нод, упаковщик, шаблон, истории | `docs/guides/visual-production-atlas.md`, `.agents/skills/videohub-dsh-worker/SKILL.md` (Контур D); сборка: `backend/.venv/bin/python scripts/visual_map_pack.py` (приватные данные только в gitignored `output/visual_map/`) |
 | New env var | `.env.example`, `backend/CLAUDE.md`, профильный architecture doc |
 | Замороженный контур (веб-панель / Panex / Reddit / UI) | профильные SSOT (`pipeline.md`, `super-passport-search.md`, `multilingual-support.md`, `panex-usage.md`, `agent-context-api.md`, `reddit-service.md`, `UX_INVARIANTS.md`, `frontend/CLAUDE.md`) |
 
