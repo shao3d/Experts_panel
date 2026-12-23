@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the Expert Scout skill for Codex, Antigravity/Agents (~/.agents/skills), and opencode.
+# Install the Expert Scout skill for Codex, Claude Code, Antigravity/Agents (~/.agents/skills), and opencode.
 #
 # Usage:
 #   scripts/install_expert_scout_skill.sh            # install skills only
@@ -12,7 +12,9 @@ ROOT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 SKILL_SRC="$ROOT_DIR/.codex/skills/expert-scout"
 CODEX_HOME="${CODEX_HOME:-$HOME/.codex}"
 AGENTS_SKILLS_DIR="${AGENTS_SKILLS_DIR:-$HOME/.agents/skills}"
+CLAUDE_SKILLS_DIR="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"
 OPENCODE_SKILLS_DIR="${OPENCODE_SKILLS_DIR:-$HOME/.config/opencode/skills}"
+GEMINI_SKILLS_DIR="${GEMINI_SKILLS_DIR:-$HOME/.gemini/skills}"
 INSTALL_SHIM=0
 
 if [[ "${1:-}" == "--with-shim" ]]; then
@@ -36,9 +38,19 @@ cp "$SKILL_SRC/SKILL.md" "$AGENTS_SKILLS_DIR/expert-scout/SKILL.md"
 cp "$SKILL_SRC/agents/openai.yaml" "$AGENTS_SKILLS_DIR/expert-scout/agents/openai.yaml"
 printf 'Installed Agents/Antigravity skill: %s\n' "$AGENTS_SKILLS_DIR/expert-scout"
 
+mkdir -p "$CLAUDE_SKILLS_DIR/expert-scout"
+cp "$SKILL_SRC/SKILL.md" "$CLAUDE_SKILLS_DIR/expert-scout/SKILL.md"
+printf 'Installed Claude Code skill: %s\n' "$CLAUDE_SKILLS_DIR/expert-scout"
+
 mkdir -p "$OPENCODE_SKILLS_DIR/expert-scout"
 cp "$SKILL_SRC/SKILL.md" "$OPENCODE_SKILLS_DIR/expert-scout/SKILL.md"
 printf 'Installed opencode skill: %s\n' "$OPENCODE_SKILLS_DIR/expert-scout"
+
+if [[ -d "$GEMINI_SKILLS_DIR" ]]; then
+  mkdir -p "$GEMINI_SKILLS_DIR/expert-scout"
+  cp "$SKILL_SRC/SKILL.md" "$GEMINI_SKILLS_DIR/expert-scout/SKILL.md"
+  printf 'Installed Gemini CLI skill: %s\n' "$GEMINI_SKILLS_DIR/expert-scout"
+fi
 
 if [[ "$INSTALL_SHIM" == "1" ]]; then
   BIN_DIR="${EXPERT_SCOUT_BIN_DIR:-$HOME/.local/bin}"

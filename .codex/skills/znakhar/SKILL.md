@@ -26,7 +26,7 @@ Do not trigger automatically for generic research. Do not confuse with:
 
 ## Invocation
 
-On the Mac (Codex, Antigravity/`agy`, OpenCode, or terminal):
+On the Mac (Codex, Claude Code, Antigravity/`agy`, OpenCode, or terminal):
 
 ```bash
 znakhar "<bounded question>"
@@ -54,7 +54,7 @@ Or directly from the repository checkout:
 `scripts/znakhar.sh` sets `EXPERT_SCOUT_AGENT=znakhar`, keeps run artifacts
 under `EXPERT_SCOUT_RUNS_DIR` (default `output/znakhar_runs`), and delegates to
 the hardened `scripts/expert_scout.sh` wrapper. On `aspire`, `/usr/local/bin/znakhar`
-pins `EXPERT_SCOUT_MODEL=commandcode/deepseek/deepseek-v4.1-flash#high`. Engine
+pins `EXPERT_SCOUT_MODEL=opencode-go/deepseek-v4.1-flash#high`. Engine
 overrides for Znakhar are OpenCode-only (`EXPERT_SCOUT_ENGINE=glm|bunny`; `sol`
 is rejected fail-closed with exit code 2); there is no automatic fallback.
 
@@ -118,6 +118,8 @@ Both profiles use the same read-only `scout` helper and the same integrity gate.
   (`question.txt`, `events.jsonl`, `answer.md`, `integrity.json`, `meta.txt`).
 
 ## Response format in chat
+
+Default layout for standalone research queries (adapt naturally when answering a narrow point or working inside an active project discussion):
 
 1. one-sentence conclusion;
 2. findings grouped by facet, each with `source_key` and post date;

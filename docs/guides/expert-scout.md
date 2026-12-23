@@ -1,7 +1,7 @@
 # Expert Scout (agentic read-only поиск по корпусу)
 
 Status: Active (owner-approved read-only contour)
-Last updated: 2026-12-20
+Last updated: 2026-12-21
 
 Expert Scout — «сырой» канал поиска по Telegram-экспертам, VideoHub и личным
 урокам владельца. В отличие
@@ -88,7 +88,7 @@ bash-команду.
 Это правило закреплено и в глобальном скилле, и в общем промпте агента на VM.
 Сам helper без фильтров по-прежнему допускает весь корпус: scope задаёт агент.
 
-Установка (на Маке — для Codex, на VM — для opencode):
+Установка (на Маке и VM — для Codex, Claude Code, Antigravity/`agy` и opencode):
 
 ```bash
 scripts/install_expert_scout_skill.sh              # только скиллы
@@ -96,7 +96,8 @@ scripts/install_expert_scout_skill.sh --with-shim  # + Mac-мостик
 ```
 
 Исходник скилла — `.codex/skills/expert-scout/`; глобально ставится в
-`~/.codex/skills/expert-scout/` (Codex) и
+`~/.codex/skills/expert-scout/` (Codex), `~/.agents/skills/expert-scout/`
+(Antigravity/`agy`), `~/.claude/skills/expert-scout/` (Claude Code) и
 `~/.config/opencode/skills/expert-scout/` (opencode).
 
 ## Знахарь (`znakhar`) — контур по 21 ИИ-каналу

@@ -1,6 +1,6 @@
 ---
 name: expert-scout
-description: Use when the user explicitly asks to involve Scout / expert-scout / «Скаут» / «задействуй Скаута» / «сырой поиск по экспертам» for read-only search over visual Telegram experts, VideoHub, and published owner lessons by default. Runs the no-shell scout and returns findings with source_key citations and honest gaps. Not for Reddit (reddit-search) and not for the Panex digest (panex ask).
+description: Use when the user explicitly asks to involve Scout / expert-scout / «Скаут» / «задействуй Скаута» / «сырой поиск по экспертам» for read-only search over 5 visual/CG Telegram channels, VideoHub (curated AI-video workflows, verbatim VISUAL prompts, settings, and credit budgets), and published owner lessons (lesson:*) by default. Runs the no-shell scout and returns findings with source_key citations and honest gaps. Not for Reddit (reddit-search) and not for the Panex digest (panex ask).
 ---
 
 # Expert Scout
@@ -25,7 +25,7 @@ Do not trigger automatically for generic research. Do not confuse with:
 
 ## Invocation
 
-On the Mac (Codex, Antigravity/`agy`, OpenCode, or terminal):
+On the Mac (Codex, Claude Code, Antigravity/`agy`, OpenCode, or terminal):
 
 ```bash
 expert-scout "<bounded question>"
@@ -50,7 +50,7 @@ Or directly from `/srv/bh/Experts_panel` (uses `EXPERT_SCOUT_MODEL` if set):
 ./scripts/expert_scout.sh "<bounded question>"
 ```
 
-On `aspire`, `/usr/local/bin/expert-scout` configures the active headless OpenCode model (`commandcode/deepseek/deepseek-v4.1-flash#high` via `EXPERT_SCOUT_MODEL`); `scripts/expert_scout.sh` defaults to Command Code GLM-5.3 Flash (`commandcode/z-ai/glm-5.3-flash`) if invoked without that override. Engine overrides for explicit comparison: `EXPERT_SCOUT_ENGINE=sol` (Codex GPT-6.1-Sol low/Fast) and `EXPERT_SCOUT_ENGINE=bunny`; there is no automatic fallback. Runtime SSOT: `docs/guides/expert-scout.md`.
+On `aspire`, `/usr/local/bin/expert-scout` configures the active headless OpenCode model (`opencode-go/deepseek-v4.1-flash#high` via `EXPERT_SCOUT_MODEL`); `scripts/expert_scout.sh` defaults to Command Code GLM-5.3 Flash (`commandcode/z-ai/glm-5.3-flash`) if invoked without that override. Engine overrides for explicit comparison: `EXPERT_SCOUT_ENGINE=sol` (Codex GPT-6.1-Sol low/Fast) and `EXPERT_SCOUT_ENGINE=bunny`; there is no automatic fallback. Runtime SSOT: `docs/guides/expert-scout.md`.
 
 A run takes roughly 15 seconds to a few minutes. If the harness asks for a
 command timeout, allow up to 900 seconds; raise it with `EXPERT_SCOUT_TIMEOUT`
@@ -88,8 +88,10 @@ says "спросим у Скаута" and there is no question in context, ask w
 ## Result handling
 
 - The scout answer is already curated: findings with `source_key` + dates,
-  concrete techniques, gaps, and the list of queries it ran. Deliver it and do
-  not add a second interpretation layer.
+  concrete techniques, gaps, and the list of queries it ran.
+- Fit presentation and follow-up analysis to the current conversation goal while
+  keeping corpus claims strictly grounded in the cited sources (never invent
+  unsupported expert claims).
 - Preserve `source_key` values so the user can ask follow-ups.
 - Label `lesson:<id>` findings as Андрей's project lessons, not outside expert advice.
 - An honest "в корпусе нет сигнала" is a valid result; never replace it with
@@ -100,6 +102,8 @@ says "спросим у Скаута" and there is no question in context, ask w
   (`question.txt`, `events.jsonl`, `answer.md`, `integrity.json`, `meta.txt`).
 
 ## Response format in chat
+
+Default layout for standalone research queries (adapt naturally when answering a narrow point or working inside an active project discussion):
 
 1. one-sentence conclusion;
 2. findings grouped by facet, each with `source_key` and date;
