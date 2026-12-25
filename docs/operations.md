@@ -1,7 +1,7 @@
 # Experts Panel operations
 
 Status: Active
-Last updated: 2026-12-20
+Last updated: 2026-12-26
 
 > **Состояние на 2026-11-28.** Панель нигде не развёрнута. `oracle-work`
 > терминирован OCI 28 октября, `82.70.251.73` мёртв, а
@@ -13,7 +13,7 @@ Last updated: 2026-12-20
 > Push в `main` больше не запускает деплой: `.github/workflows/deploy-oracle.yml`
 > переведён в ручной режим (`workflow_dispatch`) до появления нового хоста.
 
-## Текущая схема на aspire (2026-12-20)
+## Текущая схема на aspire (2026-12-26)
 
 Основной рабочий чекаут и единственный корпус: `/srv/bh/Experts_panel` на
 `aspire`. Разработка, обновление Telegram-каналов (`visual` и 21 ИИ), коммиты и
@@ -30,13 +30,15 @@ Last updated: 2026-12-20
 | VideoHub ingest | **работает** | протокол `.agents/skills/videohub-dsh-worker/SKILL.md` (`Neon High` + `/usr/local/bin/dsh-worker` на `opencode-go/deepseek-v4.1-flash`) или `bh-ingest check/fetch/stage1`; артефакты в `output/video_ingest/<id>` |
 | Импорт видео в корпус | **работает** | `import_video_json.py` + `embed_posts.py --continuous --receipt ...` |
 | Визуальная матрица (Video Matrix) | **работает** | `/usr/local/bin/bh-matrix-merge.py --video-id <id> --apply` (полный `bh-ingest matrix` пишет только копию для инспекции; рабочий файл не перезаписывается) |
+| Visual Production Node Atlas (`visual_map`) | **работает** | `backend/.venv/bin/python scripts/visual_map_pack.py` → `output/visual_map/{index.html,bundle.js}` (SSOT: `docs/guides/visual-production-atlas.md`) |
 | Онбординг нового визуального TG-эксперта | **работает** | лёгкий гейт через Скаут + `creative_multimodal` → `scripts/add_new_expert.sh` → добавить в `backend/src/expert_groups.py` (`visual`) → `embed_posts.py --continuous` |
 | Drift-анализ комментариев | **заморожено** | не используется (Знахарь ищет напрямую по `comments_fts`, `025_comments_fts.sql`) |
 | Пересборка большой Expert Admission Matrix | **заморожено** | исторический снимок `knowledge_matrix.json` используется Знахарем read-only как навигация (`matrix_map`) |
 | Веб-панель, Веб-Скаут, Panex, Reddit Search | **заморожено / не развёрнуты** | код сохранён в репо; деплоя нет |
 
-Снимки БД и матриц: `bh-db-snapshot.timer`, 04:30 CET, в `/srv/bh/backups/daily`;
-`oracle-micro-2` забирает их в 05:00 в `~/backups/experts`.
+Снимки БД, матриц и разметки `visual_map`: `bh-db-snapshot.timer` (`/usr/local/bin/bh-db-snapshot.sh`), 04:30 CET, в `/srv/bh/backups/daily`; `oracle-micro-2` забирает их в 05:00 в `~/backups/experts`. Архив `matrices-YYYYMMDD.tar.gz` включает текстовые `.json`/`.md` из `output/expert_admission/knowledge_matrix`, `output/video_admission` и `output/visual_map` (`graph_schema.json`, `corpus_bindings.json`, `stories/*.json`, без медиа и кадров).
+
+Соседний read-only проект `/srv/bh/visual-course` (зеркало на Маке `~/Documents/Projects/visual-course`, интерактивный учебник по VideoHub) живёт отдельно со своим `AGENTS.md` и в состав `Experts_panel` не входит.
 
 Правила: не запускай `update_production_db.sh`, `deploy_video.sh` и `git push`
 как «деплой» — production-хоста нет. Данные меняются в staging-БД на `aspire`,

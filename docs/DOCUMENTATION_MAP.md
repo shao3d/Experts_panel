@@ -1,7 +1,7 @@
 # Карта Документации
 
 Status: Active
-Last updated: 2026-12-23
+Last updated: 2026-12-26
 
 Это навигационный слой проекта Experts Panel. Он отвечает на вопрос
 «куда смотреть?», а не пересказывает содержимое всех документов.
@@ -125,7 +125,9 @@ SSOT: `docs/architecture/expert-admission-control.md` (для VideoHub — §16)
 | `output/expert_admission/current_coverage.md` | Snapshot покрытия и caveats по данным. |
 | `output/video_admission/video_matrix/video_matrix.md` | Активная Визуальная матрица VideoHub (обновляется через `bh-matrix-merge.py`). |
 | `output/video_admission/admission_log.json` | Единый SSOT вердиктов по видео-кандидатам VideoHub. |
-| `output/visual_map/` (`graph_schema.json`, `corpus_bindings.json`, `stories/*.json`, `bundle.js`, `index.html`) | Локальные приватные данные (включая `lesson:*`) и собранный автономный пакет Visual Production Node Atlas (`scripts/visual_map_pack.py`). |
+| `output/visual_map/` (`graph_schema.json`, `corpus_bindings.json`, `stories/*.json`, `bundle.js`, `index.html`) | Локальные приватные данные (включая `lesson:*`, бэкапятся ночью через `bh-db-snapshot.timer`) и собранный автономный пакет Visual Production Node Atlas (`scripts/visual_map_pack.py`). |
+
+> **Соседний read-only проект:** интерактивный учебник-тренажёр VideoHub вынесен в отдельный каталог `/srv/bh/visual-course` (на Маке `~/Documents/Projects/visual-course`) со своим `AGENTS.md` и не хранит файлы внутри `Experts_panel`.
 
 ## UI And Design System (замороженный контур)
 

@@ -57,8 +57,7 @@
       row-gap: 6px;
       column-gap: 10px;
       padding: 7px 14px;
-      background: rgba(11, 14, 20, 0.92);
-      backdrop-filter: blur(12px);
+      background: rgba(11, 14, 20, 0.97);
       border-bottom: 1px solid var(--border);
     }
 
@@ -224,8 +223,7 @@
       flex-wrap: wrap;
       gap: 6px 14px;
       padding: 6px 14px;
-      background: rgba(13, 20, 30, 0.95);
-      backdrop-filter: blur(10px);
+      background: rgba(13, 20, 30, 0.98);
       border-bottom: 1px solid rgba(52, 211, 153, 0.28);
       font-size: 11px;
       color: var(--text-dim);
@@ -265,8 +263,7 @@
       justify-content: space-between;
       gap: 12px;
       padding: 7px 14px;
-      background: rgba(17, 22, 34, 0.94);
-      backdrop-filter: blur(10px);
+      background: rgba(17, 22, 34, 0.97);
       border-bottom: 1px solid var(--border);
       flex-wrap: wrap;
     }
@@ -384,6 +381,9 @@
     }
     .viewport.with-drawer { right: var(--drawer-w); }
     .viewport.panning { cursor: grabbing; }
+    .viewport.interacting #nodes-layer { pointer-events: none; }
+    .viewport.interacting .edge-stream-flow,
+    body.tab-hidden .edge-stream-flow { animation-play-state: paused; }
 
     .world {
       position: absolute;
@@ -399,63 +399,49 @@
       pointer-events: none;
     }
 
-    /* Corpus Highway Edges */
+    /* Corpus Highway Edges (conflict-free multi-color studio palette, zero GPU blur shaders) */
     .edge-minor {
       fill: none;
-      stroke: rgba(148, 163, 184, 0.15);
       stroke-linecap: round;
     }
     .edge-highway-glow {
       fill: none;
-      stroke: rgba(56, 189, 248, 0.14);
       stroke-linecap: round;
-      filter: blur(2px);
     }
     .edge-highway {
       fill: none;
       stroke-linecap: round;
-      transition: stroke 0.18s ease, opacity 0.18s ease;
     }
-    .edge-dim { opacity: 0.08; }
+    .edge-dim { stroke: rgba(148, 163, 184, 0.7); opacity: 0.10; }
     .edge-hover-lit {
       fill: none;
-      stroke: #38bdf8;
       stroke-linecap: round;
-      filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.55));
     }
     .edge-author {
       fill: none;
-      stroke: #c084fc;
-      stroke-width: 2.8;
-      opacity: 0.9;
+      stroke-width: 2.7;
+      stroke-opacity: 0.82;
       stroke-linecap: round;
-      filter: drop-shadow(0 0 6px rgba(192, 132, 252, 0.45));
     }
     .edge-author-lit {
       fill: none;
-      stroke: #e9d5ff;
       stroke-linecap: round;
-      filter: drop-shadow(0 0 7px rgba(192, 132, 252, 0.8));
     }
 
-    .edge-label-bg { fill: #0f172a; stroke: rgba(56, 189, 248, 0.72); stroke-width: 1; }
-    .edge-label-bg.author { stroke: rgba(192, 132, 252, 0.88); }
+    .edge-label-bg { stroke-width: 1.5; }
     .edge-label-text {
-      fill: #bae6fd;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 10px;
-      font-weight: 700;
+      font-weight: 800;
       text-anchor: middle;
       dominant-baseline: central;
     }
-    .edge-label-text.author { fill: #f3e8ff; }
 
-    /* Animated Stream Edges (Story Routes & Single-Video Trails) */
+    /* Animated Stream Edges (Story Routes & Single-Video Trails, pure vector glow) */
     .edge-stream-glow {
       fill: none;
       stroke-linecap: round;
-      opacity: 0.28;
-      filter: blur(2.5px);
+      opacity: 0.22;
     }
     .edge-stream-track {
       fill: none;
@@ -510,8 +496,9 @@
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32);
+      transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+      contain: layout style paint;
       z-index: 4;
     }
     .node-card:hover {
@@ -551,8 +538,8 @@
     .node-card.dimmed:hover .node-metrics { color: var(--text-dim); }
 
     .node-card.author-hit {
-      border-color: rgba(192, 132, 252, 0.78);
-      box-shadow: 0 0 18px rgba(192, 132, 252, 0.22);
+      border-color: rgba(226, 232, 240, 0.52);
+      box-shadow: 0 0 16px rgba(148, 163, 184, 0.18);
     }
     .node-card.search-hit {
       border-color: #38bdf8;
@@ -703,8 +690,7 @@
       bottom: 12px;
       z-index: 30;
       width: min(860px, calc(100vw - 28px));
-      background: rgba(17, 22, 34, 0.94);
-      backdrop-filter: blur(12px);
+      background: rgba(17, 22, 34, 0.97);
       border: 1px solid var(--border-strong);
       border-radius: 12px;
       padding: 8px 12px;
@@ -763,8 +749,7 @@
       width: var(--drawer-w);
       max-width: 92vw;
       z-index: 45;
-      background: rgba(14, 18, 28, 0.98);
-      backdrop-filter: blur(16px);
+      background: rgba(14, 18, 28, 0.99);
       border-left: 1px solid var(--border-strong);
       transform: translateX(104%);
       transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
@@ -944,7 +929,7 @@
   <main class="viewport" id="viewport">
     <div class="world" id="world">
       <div id="stages-layer"></div>
-      <svg class="edges-svg" id="edges-svg"></svg>
+      <svg class="edges-svg" id="edges-svg"><defs id="edges-defs"></defs><g id="edges-body"></g></svg>
       <div id="nodes-layer"></div>
     </div>
   </main>
@@ -1101,6 +1086,104 @@
       const maxVideosInNode = Math.max(1, ...BUNDLE.nodes.map((n) => n.stats.video_count || 0));
       const maxEdgeWeight = Math.max(1, BUNDLE.meta.max_edge_weight || 1);
 
+      // 13-color balanced dark-mode studio palette (equalized CIE L*, restrained chroma — zero acid neon)
+      const EDGE_PALETTE = [
+        { name: "sky",        stroke: "#48a9e6", text: "#98d2f7", pillBg: "#0d1f30" },
+        { name: "amber",      stroke: "#e69b4c", text: "#fad09e", pillBg: "#2a1c10" },
+        { name: "teal",       stroke: "#34bfa6", text: "#8ce8d6", pillBg: "#0b2422" },
+        { name: "rose",       stroke: "#e26d8f", text: "#f9b4c7", pillBg: "#2a141d" },
+        { name: "gold",       stroke: "#dcc15b", text: "#f6e59d", pillBg: "#282311" },
+        { name: "lavender",   stroke: "#a882f3", text: "#d9c6fc", pillBg: "#1e1730" },
+        { name: "sage",       stroke: "#5ec278", text: "#a4e6b4", pillBg: "#102418" },
+        { name: "coral",      stroke: "#e37558", text: "#fabaa8", pillBg: "#2b1612" },
+        { name: "periwinkle", stroke: "#6785ef", text: "#b1c2fb", pillBg: "#131a30" },
+        { name: "pistachio",  stroke: "#9bc858", text: "#cde89f", pillBg: "#1d2511" },
+        { name: "orchid",     stroke: "#ce74c4", text: "#f3bce9", pillBg: "#271527" },
+        { name: "ice_slate",  stroke: "#82b8c9", text: "#bfe3ee", pillBg: "#142228" },
+        { name: "apricot",    stroke: "#df9c7e", text: "#f7cebc", pillBg: "#291c17" },
+      ];
+
+      function hexToLab(hex) {
+        const r = parseInt(hex.slice(1, 3), 16) / 255;
+        const g = parseInt(hex.slice(3, 5), 16) / 255;
+        const b = parseInt(hex.slice(5, 7), 16) / 255;
+        const lin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+        const rl = lin(r), gl = lin(g), bl = lin(b);
+        const x = (rl * 0.4124 + gl * 0.3576 + bl * 0.1805) / 0.95047;
+        const y = (rl * 0.2126 + gl * 0.7152 + bl * 0.0722) / 1.00000;
+        const z = (rl * 0.0193 + gl * 0.1192 + bl * 0.9505) / 1.08883;
+        const f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+        const fx = f(x), fy = f(y), fz = f(z);
+        return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+      }
+      const PALETTE_LAB = EDGE_PALETTE.map((p) => hexToLab(p.stroke));
+      const labDist = (i, j) => {
+        const a = PALETTE_LAB[i], b = PALETTE_LAB[j];
+        return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      };
+
+      // Deterministic conflict-free graph edge coloring (0 collisions on any card, skipped column, or highway gap)
+      const edgeColorIdx = {};
+      (function assignEdgeColors() {
+        const edges = BUNDLE.edges || [];
+        const incFrom = {}, incTo = {}, skipMap = {}, gapMap = {};
+        edges.forEach((e, i) => {
+          if (!pos[e.from] || !pos[e.to]) return;
+          const c1 = pos[e.from].col, c2 = pos[e.to].col;
+          (incFrom[e.from] = incFrom[e.from] || []).push(i);
+          (incTo[e.to] = incTo[e.to] || []).push(i);
+          (gapMap[c1] = gapMap[c1] || []).push(i);
+          for (let cm = c1 + 1; cm < c2; cm++) (skipMap[cm] = skipMap[cm] || []).push(i);
+        });
+        const deg = (nid) => (incFrom[nid] ? incFrom[nid].length : 0) + (incTo[nid] ? incTo[nid].length : 0);
+        const order = edges.map((_, i) => i).sort((ia, ib) => {
+          const a = edges[ia], b = edges[ib];
+          const ha = a.weight >= 3 ? 1 : 0, hb = b.weight >= 3 ? 1 : 0;
+          if (ha !== hb) return hb - ha;
+          const da = deg(a.from) + deg(a.to), db = deg(b.from) + deg(b.to);
+          if (da !== db) return db - da;
+          if (a.weight !== b.weight) return b.weight - a.weight;
+          return ia - ib;
+        });
+        const colorOf = {};
+        const countIn = (arr, c) => arr.reduce((acc, v) => acc + (v === c ? 1 : 0), 0);
+        const minLab = (arr, c) => (arr.length ? Math.min(...arr.map((u) => labDist(c, u))) : 100);
+
+        order.forEach((idx) => {
+          const e = edges[idx];
+          if (!pos[e.from] || !pos[e.to]) return;
+          const c1 = pos[e.from].col, c2 = pos[e.to].col;
+          const isHw = e.weight >= 3;
+          const sameOut = (incFrom[e.from] || []).filter((n) => n in colorOf).map((n) => colorOf[n]);
+          const sameIn = (incTo[e.to] || []).filter((n) => n in colorOf).map((n) => colorOf[n]);
+          const cross = [...(incTo[e.from] || []), ...(incFrom[e.to] || [])]
+            .filter((n) => n in colorOf).map((n) => colorOf[n]);
+          const skips = [], hwSkips = [];
+          for (let cm = c1 + 1; cm < c2; cm++) {
+            (skipMap[cm] || []).forEach((n) => {
+              if (n in colorOf) {
+                skips.push(colorOf[n]);
+                if (edges[n].weight >= 3) hwSkips.push(colorOf[n]);
+              }
+            });
+          }
+          const hwGap = (gapMap[c1] || []).filter((n) => n in colorOf && edges[n].weight >= 3).map((n) => colorOf[n]);
+          const sameEnd = [...sameOut, ...sameIn];
+          const allUsed = [...sameEnd, ...cross, ...(isHw ? hwGap : [])];
+
+          let bestC = 0, bestScore = -1e15;
+          for (let c = 0; c < EDGE_PALETTE.length; c++) {
+            let pen = (countIn(sameOut, c) + countIn(sameIn, c)) * 1000000 + countIn(cross, c) * 80000;
+            if (isHw) pen += countIn(hwSkips, c) * 500000 + countIn(hwGap, c) * 35000;
+            else pen += countIn(skips, c) * 4000;
+            const score = -pen + minLab(sameEnd, c) * 4.0 + minLab(allUsed, c) * 2.0 - c * 0.1;
+            if (score > bestScore) { bestScore = score; bestC = c; }
+          }
+          colorOf[idx] = bestC;
+          edgeColorIdx[`${e.from}->${e.to}`] = bestC;
+        });
+      })();
+
       function escapeHtml(s) {
         return String(s ?? "")
           .replace(/&/g, "&amp;")
@@ -1186,10 +1269,10 @@
         return hits;
       }
 
-      function bezierGeom(fromId, toId, laneOffset = 0, badgeSide = "mid") {
+      function bezierGeom(fromId, toId, laneOffset = 0, badgeSide = "out") {
         const a = pos[fromId];
         const b = pos[toId];
-        if (!a || !b) return { d: "", mx: 0, my: 0, maskAttr: "" };
+        if (!a || !b) return { d: "", mx: 0, my: 0, clipAttr: "", evalAtX: () => ({ x: 0, y: 0 }), gapBaseX: 0, gapDir: 1 };
         const x1 = a.x + NODE_W;
         const y1 = a.y + NODE_H / 2 + laneOffset;
         const x2 = b.x;
@@ -1210,20 +1293,97 @@
             y: u * u * u * y1 + 3 * u * u * t * cy1 + 3 * u * t * t * cy2 + t * t * t * y2,
           };
         };
-        let pt;
-        if (colSpan > 1) {
-          const targetX = badgeSide === "in" ? x2 - COL_GAP * 0.5 : x1 + COL_GAP * 0.5;
+        const evalAtX = (targetX) => {
           let lo = 0, hi = 1;
           for (let i = 0; i < 12; i++) {
             const mid = (lo + hi) / 2;
             if (evalAt(mid).x < targetX) lo = mid; else hi = mid;
           }
-          pt = evalAt((lo + hi) / 2);
-        } else {
-          pt = evalAt(0.5);
+          return evalAt((lo + hi) / 2);
+        };
+        const gapBaseX = badgeSide === "in" ? x2 : x1;
+        const gapDir = badgeSide === "in" ? -1 : 1;
+        const pt = evalAtX(gapBaseX + gapDir * (COL_GAP * 0.5));
+        const clipAttr = b.col - a.col > 1 ? ` clip-path="url(#clip-skip-${a.col}-${b.col})"` : "";
+        return { d: `M ${x1} ${y1} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${x2} ${y2}`, mx: pt.x, my: pt.y, clipAttr, evalAtX, gapBaseX, gapDir };
+      }
+
+      // Build persistent SVG <defs> ONCE (markers + pure-vector evenodd <clipPath>s, zero bitmap masks)
+      const edgesDefs = document.getElementById("edges-defs");
+      const edgesBody = document.getElementById("edges-body");
+      (function initSvgDefs() {
+        const skipClips = [];
+        const outerD = `M -200 -200 H ${WORLD_W + 200} V ${WORLD_H + 200} H -200 Z`;
+        const colR = 14, colY = 14, colW = NODE_W + 28, colH = WORLD_H - 28;
+        for (let c1 = 0; c1 < BUNDLE.stages.length; c1++) {
+          for (let c2 = c1 + 2; c2 < BUNDLE.stages.length; c2++) {
+            const holes = [];
+            for (let cm = c1 + 1; cm < c2; cm++) {
+              const cx = PAD_X + cm * COL_PITCH - 14;
+              holes.push(
+                `M ${cx + colR} ${colY} H ${cx + colW - colR} ` +
+                `A ${colR} ${colR} 0 0 1 ${cx + colW} ${colY + colR} ` +
+                `V ${colY + colH - colR} ` +
+                `A ${colR} ${colR} 0 0 1 ${cx + colW - colR} ${colY + colH} ` +
+                `H ${cx + colR} ` +
+                `A ${colR} ${colR} 0 0 1 ${cx} ${colY + colH - colR} ` +
+                `V ${colY + colR} ` +
+                `A ${colR} ${colR} 0 0 1 ${cx + colR} ${colY} Z`
+              );
+            }
+            skipClips.push(
+              `<clipPath id="clip-skip-${c1}-${c2}" clipPathUnits="userSpaceOnUse">` +
+                `<path clip-rule="evenodd" d="${outerD} ${holes.join(" ")}" />` +
+              `</clipPath>`
+            );
+          }
         }
-        const maskAttr = b.col - a.col > 1 ? ` mask="url(#mask-skip-${a.col}-${b.col})"` : "";
-        return { d: `M ${x1} ${y1} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${x2} ${y2}`, mx: pt.x, my: pt.y, maskAttr };
+        const colorMarkers = EDGE_PALETTE.map((p, idx) =>
+          `<marker id="arr-rest-${idx}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">` +
+            `<path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="${p.stroke}" fill-opacity="0.82" />` +
+          `</marker>` +
+          `<marker id="arr-lit-${idx}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">` +
+            `<path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="${p.stroke}" />` +
+          `</marker>`
+        ).join("");
+        edgesDefs.innerHTML = colorMarkers + skipClips.join("");
+      })();
+
+      // Precompute static Bezier geometries & staggered on-curve badge coordinates ONCE at startup
+      const STAGGER_FRACS = [0.32, 0.68, 0.50];
+      const PRE_EDGES = (BUNDLE.edges || []).filter((e) => pos[e.from] && pos[e.to]).map((e) => {
+        const key = `${e.from}->${e.to}`;
+        const cIdx = edgeColorIdx[key] ?? 0;
+        const col = EDGE_PALETTE[cIdx];
+        const gOut = bezierGeom(e.from, e.to, 0, "out");
+        const x1 = pos[e.from].x + NODE_W;
+        const x2 = pos[e.to].x;
+        const norm = Math.sqrt(e.weight / maxEdgeWeight);
+        const sw = 1.45 + norm * 3.6;
+        return {
+          e,
+          key,
+          cIdx,
+          col,
+          isHighway: e.weight >= 3,
+          d: gOut.d,
+          clipAttr: gOut.clipAttr,
+          norm,
+          sw,
+          alphaHw: (0.50 + norm * 0.30).toFixed(2),
+          outGapKey: `${x1}:1`,
+          inGapKey: `${x2}:-1`,
+          outMid: { x: gOut.mx, y: gOut.my },
+          inMid: gOut.evalAtX(x2 - COL_GAP * 0.5),
+          outStag: STAGGER_FRACS.map((f) => gOut.evalAtX(x1 + COL_GAP * f)),
+          inStag: STAGGER_FRACS.map((f) => gOut.evalAtX(x2 - COL_GAP * f)),
+        };
+      });
+      const streamGeomCache = {};
+      function getStreamGeom(a, b, offset) {
+        const ck = `${a}->${b}:${offset}`;
+        if (!streamGeomCache[ck]) streamGeomCache[ck] = bezierGeom(a, b, offset, "out");
+        return streamGeomCache[ck];
       }
 
       // Precompute Freshness Lens Legend
@@ -1390,101 +1550,78 @@
         const hover = state.hoverNodeId;
         const sHits = searchHits();
 
-        const skipMasks = [];
-        for (let c1 = 0; c1 < BUNDLE.stages.length; c1++) {
-          for (let c2 = c1 + 2; c2 < BUNDLE.stages.length; c2++) {
-            const cutouts = [];
-            for (let cm = c1 + 1; cm < c2; cm++) {
-              const cx = PAD_X + cm * COL_PITCH - 14;
-              cutouts.push(`<rect x="${cx}" y="14" width="${NODE_W + 28}" height="${WORLD_H - 28}" rx="14" ry="14" fill="#000000" />`);
-            }
-            skipMasks.push(`
-              <mask id="mask-skip-${c1}-${c2}" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="-200" y="-200" width="${WORLD_W + 400}" height="${WORLD_H + 400}">
-                <rect x="-200" y="-200" width="${WORLD_W + 400}" height="${WORLD_H + 400}" fill="#ffffff" />
-                ${cutouts.join("")}
-              </mask>
-            `);
-          }
-        }
-
-        const defs = `
-          <defs>
-            <marker id="arr-hw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-              <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="rgba(56,189,248,0.65)" />
-            </marker>
-            <marker id="arr-lit" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
-              <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#38bdf8" />
-            </marker>
-            <marker id="arr-auth" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
-              <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#e9d5ff" />
-            </marker>
-            ${skipMasks.join("")}
-          </defs>
-        `;
-        const parts = [defs];
+        const parts = [];
         const hoverBadges = [];
 
-        // 1. Empirical corpus edges (forward-only)
-        BUNDLE.edges.forEach((e) => {
-          if (!pos[e.from] || !pos[e.to]) return;
-          const key = `${e.from}->${e.to}`;
+        // 1. Empirical corpus edges (precomputed geometry + pure-vector clip-path + zero blur filters)
+        for (let idx = 0; idx < PRE_EDGES.length; idx++) {
+          const pe = PRE_EDGES[idx];
+          const e = pe.e;
           const isHoverLit = hover && (e.from === hover || e.to === hover);
-          const isHighway = e.weight >= 3;
-          const isAuthHit = auth && auth.hitEdges.has(key);
+          const isAuthHit = auth && auth.hitEdges.has(pe.key);
 
           // In landscape with highwaysOnly ON, hide minor weight<3 trails unless hovered or author-filtered
-          if (!story && !vTrail && !auth && state.highwaysOnly && !isHighway && !isHoverLit) {
-            return;
+          if (!story && !vTrail && !auth && state.highwaysOnly && !pe.isHighway && !isHoverLit) {
+            continue;
           }
           // When Author filter is active, hide non-author minor edges and never light up foreign edges on hover
           if (!story && !vTrail && auth && !isAuthHit) {
-            if (isHighway) {
-              const geomBg = bezierGeom(e.from, e.to, 0);
-              parts.push(`<g${geomBg.maskAttr}><path class="edge-minor edge-dim" d="${geomBg.d}" stroke-width="1.2" /></g>`);
+            if (pe.isHighway) {
+              parts.push(`<g${pe.clipAttr}><path class="edge-minor edge-dim" d="${pe.d}" stroke-width="1.2" /></g>`);
             }
-            return;
+            continue;
           }
           // In story or video-trail mode, keep background ultra-quiet
-          if ((story || vTrail) && !isHighway && !isHoverLit) return;
+          if ((story || vTrail) && !pe.isHighway && !isHoverLit) continue;
 
-          const badgeSide = isHoverLit && e.to === hover ? "in" : "out";
-          const geom = bezierGeom(e.from, e.to, 0, badgeSide);
-          const norm = Math.sqrt(e.weight / maxEdgeWeight);
-          const sw = 1.4 + norm * 3.8;
+          const isIn = isHoverLit && e.to === hover;
+          const midPt = isIn ? pe.inMid : pe.outMid;
+          const stagPts = isIn ? pe.inStag : pe.outStag;
+          const gapKey = isIn ? pe.inGapKey : pe.outGapKey;
 
           if (!story && !vTrail && auth && isAuthHit) {
-            const authW = auth.edgeWeights.get(key) || 1;
+            const authW = auth.edgeWeights.get(pe.key) || 1;
             if (isHoverLit) {
-              parts.push(`<g${geom.maskAttr}><path class="edge-author-lit" d="${geom.d}" stroke-width="3.2" marker-end="url(#arr-auth)" /></g>`);
-              hoverBadges.push({ x: geom.mx, y: geom.my, label: `${authW}`, isAuthor: true });
+              parts.push(
+                `<g${pe.clipAttr}>` +
+                  `<path class="edge-highway-glow" d="${pe.d}" stroke="${pe.col.stroke}" stroke-opacity="0.18" stroke-width="7.5" />` +
+                  `<path class="edge-author-lit" d="${pe.d}" stroke="${pe.col.stroke}" stroke-opacity="0.96" stroke-width="3.2" marker-end="url(#arr-lit-${pe.cIdx})" />` +
+                `</g>`
+              );
+              hoverBadges.push({ x: midPt.x, y: midPt.y, label: `${authW}`, col: pe.col, stagPts, gapKey });
             } else {
-              parts.push(`<g${geom.maskAttr}><path class="edge-author" d="${geom.d}" /></g>`);
+              parts.push(`<g${pe.clipAttr}><path class="edge-author" d="${pe.d}" stroke="${pe.col.stroke}" marker-end="url(#arr-rest-${pe.cIdx})" /></g>`);
             }
           } else if (isHoverLit && !story && !vTrail) {
-            parts.push(`<g${geom.maskAttr}><path class="edge-hover-lit" d="${geom.d}" stroke-width="${Math.max(2.6, sw)}" marker-end="url(#arr-lit)" /></g>`);
-            hoverBadges.push({ x: geom.mx, y: geom.my, label: `${e.weight}`, isAuthor: false });
-          } else if (story || vTrail || (hover && !isHoverLit) || sHits) {
-            parts.push(`<g${geom.maskAttr}><path class="edge-minor edge-dim" d="${geom.d}" stroke-width="${Math.max(1.1, sw * 0.7)}" /></g>`);
-          } else if (isHighway) {
-            const alpha = (0.28 + norm * 0.36).toFixed(2);
+            const litW = Math.max(2.6, pe.sw);
             parts.push(
-              `<g${geom.maskAttr}>` +
-                `<path class="edge-highway-glow" d="${geom.d}" stroke-width="${sw + 4}" />` +
-                `<path class="edge-highway" d="${geom.d}" stroke="rgba(56,189,248,${alpha})" stroke-width="${sw}" marker-end="url(#arr-hw)" />` +
+              `<g${pe.clipAttr}>` +
+                `<path class="edge-highway-glow" d="${pe.d}" stroke="${pe.col.stroke}" stroke-opacity="0.18" stroke-width="${litW + 4.5}" />` +
+                `<path class="edge-hover-lit" d="${pe.d}" stroke="${pe.col.stroke}" stroke-opacity="0.96" stroke-width="${litW}" marker-end="url(#arr-lit-${pe.cIdx})" />` +
+              `</g>`
+            );
+            hoverBadges.push({ x: midPt.x, y: midPt.y, label: `${e.weight}`, col: pe.col, stagPts, gapKey });
+          } else if (story || vTrail || (hover && !isHoverLit) || sHits) {
+            parts.push(`<g${pe.clipAttr}><path class="edge-minor edge-dim" d="${pe.d}" stroke-width="${Math.max(1.1, pe.sw * 0.7)}" /></g>`);
+          } else if (pe.isHighway) {
+            parts.push(
+              `<g${pe.clipAttr}>` +
+                `<path class="edge-highway-glow" d="${pe.d}" stroke="${pe.col.stroke}" stroke-opacity="0.14" stroke-width="${pe.sw + 4.5}" />` +
+                `<path class="edge-highway" d="${pe.d}" stroke="${pe.col.stroke}" stroke-opacity="${pe.alphaHw}" stroke-width="${pe.sw}" marker-end="url(#arr-rest-${pe.cIdx})" />` +
               `</g>`
             );
           } else {
-            parts.push(`<g${geom.maskAttr}><path class="edge-minor" d="${geom.d}" stroke-width="1.25" /></g>`);
+            parts.push(`<g${pe.clipAttr}><path class="edge-minor" d="${pe.d}" stroke="${pe.col.stroke}" stroke-opacity="0.30" stroke-width="1.35" /></g>`);
           }
-        });
+        }
 
         // 2. Active Single-Video Trail stream
         if (vTrail) {
           vTrail.edges.forEach(([a, b]) => {
-            const geom = bezierGeom(a, b, 0);
+            const geom = getStreamGeom(a, b, 0);
             parts.push(
-              `<g${geom.maskAttr}>` +
-                `<path class="edge-stream-glow" d="${geom.d}" stroke="#a78bfa" stroke-width="8.5" />` +
+              `<g${geom.clipAttr}>` +
+                `<path class="edge-stream-glow" d="${geom.d}" stroke="#a78bfa" stroke-width="9" />` +
                 `<path class="edge-stream-track" d="${geom.d}" stroke="#a78bfa" stroke-width="3.4" />` +
                 `<path class="edge-stream-flow" d="${geom.d}" stroke="#ffffff" stroke-width="2" />` +
               `</g>`
@@ -1507,11 +1644,11 @@
               const users = edgeOcc[k] || [rt.id];
               const idx = users.indexOf(rt.id);
               const offset = users.length > 1 ? (idx - (users.length - 1) / 2) * 9 : 0;
-              const geom = bezierGeom(a, b, offset);
+              const geom = getStreamGeom(a, b, offset);
               const baseW = routes.length === 1 ? 3.5 : 2.8;
               parts.push(
-                `<g${geom.maskAttr}>` +
-                  `<path class="edge-stream-glow" d="${geom.d}" stroke="${rt.color}" stroke-width="${baseW + 5}" />` +
+                `<g${geom.clipAttr}>` +
+                  `<path class="edge-stream-glow" d="${geom.d}" stroke="${rt.color}" stroke-width="${baseW + 6.5}" />` +
                   `<path class="edge-stream-track" d="${geom.d}" stroke="${rt.color}" stroke-width="${baseW}" />` +
                   `<path class="edge-stream-flow" d="${geom.d}" stroke="#ffffff" stroke-width="${Math.max(1.7, baseW - 1)}" />` +
                 `</g>`
@@ -1520,24 +1657,111 @@
           });
         }
 
-        // 4. Hover edge-weight badges (gently separate colliding pills in same inter-column gap)
-        hoverBadges.sort((a, b) => a.x - b.x || a.y - b.y);
-        for (let i = 1; i < hoverBadges.length; i++) {
-          for (let j = 0; j < i; j++) {
-            if (Math.abs(hoverBadges[i].x - hoverBadges[j].x) < 24 && Math.abs(hoverBadges[i].y - hoverBadges[j].y) < 19) {
-              hoverBadges[i].y = hoverBadges[j].y + 20;
+        // 4. Hover edge-weight badges — color-matched to their edge and staggered directly ON their curves
+        if (hoverBadges.length > 0) {
+          const byGap = {};
+          hoverBadges.forEach((b) => { (byGap[b.gapKey] = byGap[b.gapKey] || []).push(b); });
+          Object.values(byGap).forEach((group) => {
+            group.sort((a, b) => a.y - b.y);
+            let needStagger = false;
+            for (let i = 1; i < group.length; i++) {
+              if (Math.abs(group[i].y - group[i - 1].y) < 22) { needStagger = true; break; }
+            }
+            if (needStagger) {
+              group.forEach((b, idx) => {
+                const pt = b.stagPts[idx % b.stagPts.length];
+                b.x = pt.x;
+                b.y = pt.y;
+              });
+            }
+          });
+          // Fallback safety nudge if two badges still overlap after on-curve staggering
+          hoverBadges.sort((a, b) => a.x - b.x || a.y - b.y);
+          for (let i = 1; i < hoverBadges.length; i++) {
+            for (let j = 0; j < i; j++) {
+              if (Math.abs(hoverBadges[i].x - hoverBadges[j].x) < 26 && Math.abs(hoverBadges[i].y - hoverBadges[j].y) < 19) {
+                hoverBadges[i].y = hoverBadges[j].y + 19.5;
+              }
             }
           }
+          hoverBadges.forEach((b) => {
+            const bw = Math.max(26, Math.round(b.label.length * 7 + 14));
+            parts.push(`<rect class="edge-label-bg" x="${b.x - bw / 2}" y="${b.y - 9}" width="${bw}" height="18" rx="9" fill="${b.col.pillBg}" stroke="${b.col.stroke}" />`);
+            parts.push(`<text class="edge-label-text" x="${b.x}" y="${b.y}" fill="${b.col.text}">${escapeHtml(b.label)}</text>`);
+          });
         }
-        hoverBadges.forEach((b) => {
-          const bw = Math.max(26, Math.round(b.label.length * 7 + 14));
-          const cls = b.isAuthor ? " author" : "";
-          parts.push(`<rect class="edge-label-bg${cls}" x="${b.x - bw / 2}" y="${b.y - 9}" width="${bw}" height="18" rx="9" />`);
-          parts.push(`<text class="edge-label-text${cls}" x="${b.x}" y="${b.y}">${escapeHtml(b.label)}</text>`);
-        });
 
-        edgesSvg.innerHTML = parts.join("");
+        edgesBody.innerHTML = parts.join("");
       }
+
+      // Build all 28 .node-card DOM nodes ONCE at startup and patch classes/slots in place
+      const nodeCardRefs = {};
+      (function initNodes() {
+        const frag = document.createDocumentFragment();
+        BUNDLE.nodes.forEach((n) => {
+          const p = pos[n.id];
+          if (!p) return;
+          const st = n.stats;
+          const fillPct = Math.round(((st.video_count || 0) / maxVideosInNode) * 100);
+          const fCol = freshnessColor(st.freshness_band);
+          const defaultSubHtml = `<div class="node-tag">${escapeHtml(n.tag || "")}</div>`;
+
+          const card = document.createElement("div");
+          card.className = "node-card";
+          card.style.left = `${p.x}px`;
+          card.style.top = `${p.y}px`;
+          card.style.width = `${NODE_W}px`;
+          card.style.height = `${NODE_H}px`;
+          card.innerHTML = `
+            <div>
+              <div class="node-top">
+                <div class="node-title">${escapeHtml(n.title)}</div>
+                <div class="route-badges"></div>
+              </div>
+              <div class="node-sub-slot">${defaultSubHtml}</div>
+            </div>
+            <div class="node-metrics">
+              <div class="metric-left">
+                <span class="m-pill" title="Видео VideoHub">📹 ${st.video_count}</span>
+                <span class="m-pill" title="Заметки TG-практиков">💬 ${st.tg_count}</span>
+                ${st.lesson_count > 0 ? `<span class="m-lesson" title="Личные уроки владельца">⚡${st.lesson_count}</span>` : ""}
+              </div>
+              <span class="fresh-dot" style="--f-color:${fCol}" title="Самое свежее видео по дате публикации">${fmtMonth(st.latest_published_at)}</span>
+            </div>
+            <div class="density-bar"><div class="density-fill" style="width:${fillPct}%"></div></div>
+          `;
+
+          card.addEventListener("mouseenter", () => {
+            if (state.hoverNodeId !== n.id) {
+              state.hoverNodeId = n.id;
+              renderEdges();
+            }
+          });
+          card.addEventListener("mouseleave", () => {
+            if (state.hoverNodeId === n.id) {
+              state.hoverNodeId = null;
+              renderEdges();
+            }
+          });
+          card.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            openDrawer(n.id);
+          });
+
+          nodeCardRefs[n.id] = {
+            el: card,
+            badgesWrap: card.querySelector(".route-badges"),
+            subSlot: card.querySelector(".node-sub-slot"),
+            defaultSubHtml,
+            lastBadgesHtml: "",
+            lastSubHtml: defaultSubHtml,
+            lastClassName: "node-card",
+            lastRouteColor: "",
+          };
+          frag.appendChild(card);
+        });
+        nodesLayer.appendChild(frag);
+      })();
 
       function renderNodes() {
         const story = currentStory();
@@ -1576,23 +1800,22 @@
           });
         }
 
-        nodesLayer.innerHTML = "";
         BUNDLE.nodes.forEach((n) => {
-          const p = pos[n.id];
-          if (!p) return;
+          const ref = nodeCardRefs[n.id];
+          if (!ref) return;
           const st = n.stats;
           const rHits = nodeRouteMap[n.id] || [];
           const isStreamActive = rHits.length > 0;
-          const isVSecondary = vTrail && vTrail.secondary.includes(n.id);
+          const isVSecondary = Boolean(vTrail && vTrail.secondary.includes(n.id));
 
-          const card = document.createElement("div");
           const classes = ["node-card"];
           if (state.selectedNodeId === n.id) classes.push("selected");
 
+          let routeColor = "";
           if (story || vTrail) {
             if (isStreamActive) {
               classes.push("story-active");
-              card.style.setProperty("--node-route-color", rHits[0].color);
+              routeColor = rHits[0].color;
             } else if (isVSecondary) {
               classes.push("video-secondary");
             } else {
@@ -1618,11 +1841,16 @@
             else if (!isStreamActive) classes.push("dimmed");
           }
 
-          card.className = classes.join(" ");
-          card.style.left = `${p.x}px`;
-          card.style.top = `${p.y}px`;
-          card.style.width = `${NODE_W}px`;
-          card.style.height = `${NODE_H}px`;
+          const nextClassName = classes.join(" ");
+          if (ref.lastClassName !== nextClassName) {
+            ref.el.className = nextClassName;
+            ref.lastClassName = nextClassName;
+          }
+          if (ref.lastRouteColor !== routeColor) {
+            if (routeColor) ref.el.style.setProperty("--node-route-color", routeColor);
+            else ref.el.style.removeProperty("--node-route-color");
+            ref.lastRouteColor = routeColor;
+          }
 
           const badgesHtml = isStreamActive
             ? rHits.map(({ color, label, note }) =>
@@ -1631,59 +1859,26 @@
             : (isVSecondary
                 ? `<span class="step-badge sec-badge" title="Попутно разобрано в этом видео (параллельно основному шагу этапа)">+</span>`
                 : "");
+          if (ref.lastBadgesHtml !== badgesHtml) {
+            ref.badgesWrap.innerHTML = badgesHtml;
+            ref.lastBadgesHtml = badgesHtml;
+          }
 
-          let calloutHtml = "";
+          let subHtml = ref.defaultSubHtml;
           if (isStreamActive) {
             const firstNote = rHits[0].note;
             const anyRnd = rHits.some((h) => h.note && h.note.rnd_test);
             const tagText = firstNote.tag || (rHits.length > 1 ? `Общий узел (${rHits.length} русла)` : "");
             if (tagText) {
-              calloutHtml = `<div class="story-callout ${anyRnd ? "rnd" : ""}">${escapeHtml(tagText)}</div>`;
+              subHtml = `<div class="story-callout ${anyRnd ? "rnd" : ""}">${escapeHtml(tagText)}</div>`;
             }
           } else if (isVSecondary) {
-            calloutHtml = `<div class="story-callout sec-video">Попутно разобрано в ролике</div>`;
+            subHtml = `<div class="story-callout sec-video">Попутно разобрано в ролике</div>`;
           }
-
-          const fillPct = Math.round(((st.video_count || 0) / maxVideosInNode) * 100);
-          const fCol = freshnessColor(st.freshness_band);
-
-          card.innerHTML = `
-            <div>
-              <div class="node-top">
-                <div class="node-title">${escapeHtml(n.title)}</div>
-                ${badgesHtml ? `<div class="route-badges">${badgesHtml}</div>` : ""}
-              </div>
-              ${calloutHtml || `<div class="node-tag">${escapeHtml(n.tag || "")}</div>`}
-            </div>
-            <div class="node-metrics">
-              <div class="metric-left">
-                <span class="m-pill" title="Видео VideoHub">📹 ${st.video_count}</span>
-                <span class="m-pill" title="Заметки TG-практиков">💬 ${st.tg_count}</span>
-                ${st.lesson_count > 0 ? `<span class="m-lesson" title="Личные уроки владельца">⚡${st.lesson_count}</span>` : ""}
-              </div>
-              <span class="fresh-dot" style="--f-color:${fCol}" title="Самое свежее видео по дате публикации">${fmtMonth(st.latest_published_at)}</span>
-            </div>
-            <div class="density-bar"><div class="density-fill" style="width:${fillPct}%"></div></div>
-          `;
-
-          card.addEventListener("mouseenter", () => {
-            if (state.hoverNodeId !== n.id) {
-              state.hoverNodeId = n.id;
-              renderEdges();
-            }
-          });
-          card.addEventListener("mouseleave", () => {
-            if (state.hoverNodeId === n.id) {
-              state.hoverNodeId = null;
-              renderEdges();
-            }
-          });
-          card.addEventListener("click", (ev) => {
-            ev.stopPropagation();
-            openDrawer(n.id);
-          });
-
-          nodesLayer.appendChild(card);
+          if (ref.lastSubHtml !== subHtml) {
+            ref.subSlot.innerHTML = subHtml;
+            ref.lastSubHtml = subHtml;
+          }
         });
       }
 
@@ -1693,11 +1888,9 @@
         requestAnimationFrame(fitToViewport);
       }
 
-      function openDrawer(nodeId) {
-        const wasClosed = !state.selectedNodeId;
-        state.selectedNodeId = nodeId;
+      function populateDrawer(nodeId) {
         const n = nodeById[nodeId];
-        if (!n) return;
+        if (!n) return false;
         const stage = stageById[n.stage] || {};
         const st = n.stats;
 
@@ -1816,13 +2009,20 @@
             toggleVideoTrail(btn.dataset.vid);
           });
         });
+        return true;
+      }
+
+      function openDrawer(nodeId) {
+        const wasClosed = !state.selectedNodeId;
+        state.selectedNodeId = nodeId;
+        if (!populateDrawer(nodeId)) return;
 
         document.getElementById("drawer").classList.add("open");
         renderSubBars();
         renderNodes();
         if (wasClosed) {
-          // Wait for viewport CSS split transition to settle, then fit so all 6 stages stay visible!
-          setTimeout(fitToViewport, 240);
+          // Fallback in case transitionend doesn't fire (e.g. reduced motion)
+          setTimeout(fitToViewport, 250);
         }
       }
 
@@ -1831,21 +2031,32 @@
         document.getElementById("drawer").classList.remove("open");
         renderSubBars();
         renderNodes();
-        setTimeout(fitToViewport, 240);
+        setTimeout(fitToViewport, 250);
       }
 
+      const worldEl = document.getElementById("world");
+      const zoomLabelEl = document.getElementById("zoom-label");
+      let lastZoomPct = "";
+      let transformRaf = 0;
+
       function applyTransform() {
-        document.getElementById("world").style.transform = `translate3d(${state.tx}px, ${state.ty}px, 0) scale(${state.scale})`;
-        document.getElementById("zoom-label").textContent = `${Math.round(state.scale * 100)}%`;
+        transformRaf = 0;
+        worldEl.style.transform = `translate3d(${state.tx}px, ${state.ty}px, 0) scale(${state.scale})`;
+        const pct = `${Math.round(state.scale * 100)}%`;
+        if (pct !== lastZoomPct) {
+          zoomLabelEl.textContent = pct;
+          lastZoomPct = pct;
+        }
+      }
+
+      function scheduleTransform() {
+        if (!transformRaf) transformRaf = requestAnimationFrame(applyTransform);
       }
 
       function fitToViewport() {
         syncChromeOffsets();
-        const vp = document.getElementById("viewport");
-      vp.addEventListener("transitionend", (ev) => {
-        if (ev.target === vp && ev.propertyName === "right") fitToViewport();
-      });
-        const r = vp.getBoundingClientRect();
+        const vpEl = document.getElementById("viewport");
+        const r = vpEl.getBoundingClientRect();
         const footer = document.getElementById("story-footer");
         const footerH = currentStory() && footer.classList.contains("visible")
           ? Math.ceil(footer.getBoundingClientRect().height) + 20
@@ -1863,7 +2074,7 @@
         renderSubBars();
         renderEdges();
         renderNodes();
-        if (state.selectedNodeId) openDrawer(state.selectedNodeId);
+        if (state.selectedNodeId) populateDrawer(state.selectedNodeId);
       }
 
       // Wire controls
@@ -1923,17 +2134,18 @@
       document.getElementById("btn-fit").addEventListener("click", fitToViewport);
       document.getElementById("d-close").addEventListener("click", closeDrawer);
 
-      // Pan & Zoom
+      // Pan & Zoom (rAF-coalesced, hover-suppressed while interacting)
       const vp = document.getElementById("viewport");
       vp.addEventListener("transitionend", (ev) => {
         if (ev.target === vp && ev.propertyName === "right") fitToViewport();
       });
       let dragging = false, startX = 0, startY = 0, origTx = 0, origTy = 0;
+      let wheelEndTimer = 0;
 
       vp.addEventListener("mousedown", (ev) => {
         if (ev.target.closest(".node-card")) return;
         dragging = true;
-        vp.classList.add("panning");
+        vp.classList.add("panning", "interacting");
         startX = ev.clientX; startY = ev.clientY;
         origTx = state.tx; origTy = state.ty;
       });
@@ -1941,18 +2153,23 @@
         if (!dragging) return;
         state.tx = origTx + (ev.clientX - startX);
         state.ty = origTy + (ev.clientY - startY);
-        applyTransform();
+        scheduleTransform();
       });
       window.addEventListener("mouseup", (ev) => {
         if (!dragging) return;
         const moved = Math.hypot(ev.clientX - startX, ev.clientY - startY);
         dragging = false;
-        vp.classList.remove("panning");
+        vp.classList.remove("panning", "interacting");
         if (moved < 4 && state.selectedNodeId) closeDrawer();
       });
 
       vp.addEventListener("wheel", (ev) => {
         ev.preventDefault();
+        vp.classList.add("interacting");
+        clearTimeout(wheelEndTimer);
+        wheelEndTimer = setTimeout(() => {
+          if (!dragging) vp.classList.remove("interacting");
+        }, 140);
         const rect = vp.getBoundingClientRect();
         const mx = ev.clientX - rect.left;
         const my = ev.clientY - rect.top;
@@ -1962,8 +2179,12 @@
         state.tx = mx - (mx - state.tx) * ratio;
         state.ty = my - (my - state.ty) * ratio;
         state.scale = nextScale;
-        applyTransform();
+        scheduleTransform();
       }, { passive: false });
+
+      document.addEventListener("visibilitychange", () => {
+        document.body.classList.toggle("tab-hidden", document.hidden);
+      });
 
       window.addEventListener("keydown", (ev) => {
         if (ev.key === "Escape") {

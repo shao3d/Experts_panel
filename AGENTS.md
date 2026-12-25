@@ -19,7 +19,7 @@ other language are forbidden, including short technical notes and automatic
 progress messages. If you notice you wrote in another language, fix the text
 immediately and continue in Russian or English.)
 
-## Рабочее место и активный контур (обновлено 2026-12-23)
+## Рабочее место и активный контур (обновлено 2026-12-26)
 
 - **Основной и единственный рабочий хост:** `aspire:/srv/bh/Experts_panel` —
   здесь ведётся разработка, живут корпус `backend/data/experts.db`, CLI
@@ -47,7 +47,13 @@ immediately and continue in Russian or English.)
      `docs/guides/visual-production-atlas.md`) и онбординг новых визуальных
      TG-каналов (лёгкий гейт через Скаут + визуальная таксономия
      `creative_multimodal`).
-  4. Ежедневные бэкапы БД и матриц на `oracle-micro-2` (`bh-db-snapshot.timer`).
+  4. Ежедневные бэкапы БД, матриц и JSON-файлов `visual_map` на
+     `oracle-micro-2` (`bh-db-snapshot.timer`).
+- **Соседний read-only проект (`visual-course`):** интерактивный учебник-тренажёр
+  по практикам VideoHub вынесен из `Experts_panel` в отдельный соседний каталог
+  `/srv/bh/visual-course` (на Маке — `~/Documents/Projects/visual-course`) со
+  своим `AGENTS.md`. Он только читает корпус `Experts_panel`; файлы курса внутри
+  `Experts_panel` не хранятся.
 - **Замороженный контур** (код сохранён в репо, не развёрнут и не поддерживается):
   веб-панель, Panex, Веб-Скаут, Reddit Search V2, drift-анализ комментариев и
   пересборка старой большой Expert Admission Matrix (сохранённый снимок
