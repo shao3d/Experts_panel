@@ -84,6 +84,12 @@
 | `CAWnlOJbSX4` | I Turned My Boring Hometown Into A Movie With AI VFX | 35 | 2026-08-12 |
 | `3I2jj6HA3p0` | I Mixed AI With Real Footage… and I'm Kinda Scared (3 VFX Tricks) | 14 | 2026-01-27 |
 
+## Tao Prompts
+
+| YouTube ID | Название | Сегментов | Опубликовано |
+|---|---|---:|---|
+| `40_amJqDR6U` | If You Want Consistent AI Characters, Watch This | 42 | 2026-12-09 |
+
 ## Yapper AI
 
 | YouTube ID | Название | Сегментов | Опубликовано |
@@ -110,4 +116,4 @@
 | `0d8pqU8JRrY` | How to Make 3D Animations With GPT 6 Astra (No Blender Needed) | 38 | 2026-09-19 |
 | `2b3Z4rW5VJc` | STOP Wasting Credits & Master Seedance 2.5 | 11 | 2026-08-21 |
 
-Итого: **56** видео, **1619** сегментов.
+Итого: **57** видео, **1661** сегментов.
