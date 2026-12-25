@@ -9,6 +9,7 @@
 | YouTube ID | Название | Сегментов | Опубликовано |
 |---|---|---:|---|
 | `XzWHbeyDPZ0` | Nano Banana 3's Most INSANE New Features! (Full-Testing) | 61 | 2026-12-09 |
+| `CfHshnwrj2Y` | Claude + Blender = GOD MODE AI Video (It's Over!) | 62 | 2026-12-07 |
 | `tPiEPzy2JKU` | Claude Makes Insane Videos Now (It Can Replace Seedance) | 27 | 2026-11-17 |
 | `v-r-SWMiRo4` | The NEW Way To Get Perfect AI Character Consistency | 22 | 2026-10-29 |
 | `9oCppy1gZpo` | The AI Video Workflow Nobody Is Talking About (Full Breakdown) | 29 | 2026-09-21 |
@@ -33,6 +34,7 @@
 
 | YouTube ID | Название | Сегментов | Опубликовано |
 |---|---|---:|---|
+| `WpoKiroLMj8` | Claude Fable 5.2 Changed Motion Graphics Forever | 40 | 2026-12-09 |
 | `AgUATWAOaKY` | Master AI Video Editing in 25 Minutes (Full Course) | 24 | 2026-09-29 |
 | `qwGIwxZFc2I` | GPT-6 Astra is Crazy For AI Video | 35 | 2026-09-23 |
 | `kGku3TTiYO8` | Create Cinematic AI Ads with Seedance 2.5 - Full guide | 13 | 2026-09-16 |
@@ -118,4 +120,4 @@
 | `0d8pqU8JRrY` | How to Make 3D Animations With GPT 6 Astra (No Blender Needed) | 38 | 2026-09-19 |
 | `2b3Z4rW5VJc` | STOP Wasting Credits & Master Seedance 2.5 | 11 | 2026-08-21 |
 
-Итого: **59** видео, **1769** сегментов.
+Итого: **61** видео, **1871** сегментов.
