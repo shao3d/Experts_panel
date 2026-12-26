@@ -27,6 +27,7 @@
 | YouTube ID | Название | Сегментов | Опубликовано |
 |---|---|---:|---|
 | `Qb_yb2meZ14` | 🔥 Новые возможности AI Кино с GPT 6.3 Astra и three.js без Blender! | 50 | 2026-12-15 |
+| `IHCIWeRd8HY` | Создай свой первый фильм с нуля! ИИ для начинающих! | 12 | 2026-12-08 |
 | `ytnkkdI7Buk` | Сколько на самом деле стоит создание AI-видео? Честный расчет | 35 | 2026-11-30 |
 | `RjVoaps99AA` | НОВЫЙ способ добиться идеальной консистентности персонажей в ИИ видео | 12 | 2026-11-02 |
 
@@ -35,6 +36,7 @@
 | YouTube ID | Название | Сегментов | Опубликовано |
 |---|---|---:|---|
 | `WpoKiroLMj8` | Claude Fable 5.2 Changed Motion Graphics Forever | 40 | 2026-12-09 |
+| `p6ieQXvH-bw` | Claude + Blender Got Even Better for Making AI Videos (NEW Method) | 47 | 2026-12-04 |
 | `AgUATWAOaKY` | Master AI Video Editing in 25 Minutes (Full Course) | 24 | 2026-09-29 |
 | `qwGIwxZFc2I` | GPT-6 Astra is Crazy For AI Video | 35 | 2026-09-23 |
 | `kGku3TTiYO8` | Create Cinematic AI Ads with Seedance 2.5 - Full guide | 13 | 2026-09-16 |
@@ -45,6 +47,7 @@
 
 | YouTube ID | Название | Сегментов | Опубликовано |
 |---|---|---:|---|
+| `Lu8XtPFV2gw` | I Tested the Craziest Use Cases for Nano Banana 3 (Insane Results!) | 28 | 2026-12-09 |
 | `FRukXPBqlNo` | The Newest Workflow For Ultra Realistic AI Characters (Seedance 2.5 in 4K + Claude Fable 5.2) | 56 | 2026-11-14 |
 | `X7Uw_cWBpzs` | I Mixed AI + Real Footage = Insane VFX! | 53 | 2026-11-04 |
 | `5HYYXYYCrL4` | Claude Opus 5.5 + Higgsfield Make Insane Motion Graphics! (Claude Motion) | 46 | 2026-10-13 |
@@ -91,6 +94,7 @@
 
 | YouTube ID | Название | Сегментов | Опубликовано |
 |---|---|---:|---|
+| `R8cxfWt8Kd0` | Nano Banana 3 + Happy WAN Just Unlocked AI Animation (Free Claude Skill) | 28 | 2026-12-17 |
 | `40_amJqDR6U` | If You Want Consistent AI Characters, Watch This | 42 | 2026-12-09 |
 
 ## Yapper AI
@@ -120,4 +124,4 @@
 | `0d8pqU8JRrY` | How to Make 3D Animations With GPT 6 Astra (No Blender Needed) | 38 | 2026-09-19 |
 | `2b3Z4rW5VJc` | STOP Wasting Credits & Master Seedance 2.5 | 11 | 2026-08-21 |
 
-Итого: **61** видео, **1871** сегментов.
+Итого: **65** видео, **1986** сегментов.
