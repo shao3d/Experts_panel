@@ -97,6 +97,12 @@
 | `R8cxfWt8Kd0` | Nano Banana 3 + Happy WAN Just Unlocked AI Animation (Free Claude Skill) | 28 | 2026-12-17 |
 | `40_amJqDR6U` | If You Want Consistent AI Characters, Watch This | 42 | 2026-12-09 |
 
+## Timesaver
+
+| YouTube ID | Название | Сегментов | Опубликовано |
+|---|---|---:|---|
+| `4j2T7V0sWM8` | Как создать AI трейлер с нуля: от идеи до монтажа в DaVinci Resolve (урок 209) | 87 | 2026-10-29 |
+
 ## Yapper AI
 
 | YouTube ID | Название | Сегментов | Опубликовано |
@@ -124,4 +130,4 @@
 | `0d8pqU8JRrY` | How to Make 3D Animations With GPT 6 Astra (No Blender Needed) | 38 | 2026-09-19 |
 | `2b3Z4rW5VJc` | STOP Wasting Credits & Master Seedance 2.5 | 11 | 2026-08-21 |
 
-Итого: **65** видео, **1986** сегментов.
+Итого: **66** видео, **2073** сегментов.
