@@ -3,22 +3,25 @@
 **Created:** 2026-03-28
 **Status:** Active Roadmap (query-time side; P2/P3/P5/P4/N2 closed — see the
 priority table and "Review fixes")
-**Last updated:** 2026-12-26
-**Current State (2026-12-26):** актуальный состав — в
-[генерируемом индексе](../video-hub-index.md) (**65 видео / 1986 сегментов**);
-Визуальная матрица — **65 видео / 1986 сегментов, 14/14 ячеек, 0 gap subdomains,
+**Last updated:** 2026-12-28
+**Current State (2026-12-28):** актуальный состав — в
+[генерируемом индексе](../video-hub-index.md) (**68 видео / 2166 сегментов**);
+Визуальная матрица — **68 видео / 2166 сегментов, 14/14 ячеек, 0 gap subdomains,
 0 planned** (`output/video_admission/video_matrix/video_matrix.md`);
-интерактивный нодовый атлас `visual_map` — **65 видео / 28 нод / 84 рёбер /
-256 примеров**.
-Декабрьская волна VideoHub v2 (`output/video_admission/PROBE_REPORT_2026-12-21.md`)
-полностью закрыта: втянуты, визуально проаудированы по 1080p-кадрам,
-проиндексированы (`searchable`), слиты в Матрицу через `bh-matrix-merge.py` и
-добавлены в `visual_map` все **10/10** роликов TOP-10 (`2026-12-22..25`) и
-**4/4** шортлистных среза Волны 2 (`2026-12-26`: `Lu8XtPFV2gw [32..626]`,
-`R8cxfWt8Kd0 [242..638]`, `p6ieQXvH-bw [110..892]`, `IHCIWeRd8HY [3110..3352]`).
-Старый осенний бэклог (24 ролика) и оставшиеся 13 роликов Волны 2 переведены в
-`waitlist` в `output/video_admission/admission_log.json` (199 записей, активная
+интерактивный нодовый атлас `visual_map` — **68 видео / 28 нод / 85 рёбер /
+269 примеров**.
+Очередь канала **Timesaver** (`2026-12-27..28`) полностью закрыта: втянуты,
+визуально проаудированы по 1080p-кадрам, проиндексированы (`searchable`), слиты
+в Матрицу и `visual_map` все **3/3** одобренных среза (`4j2T7V0sWM8 [130..2048]`,
+`ygOdahXSvvg [29..1167]`, `5JdMyYjejAg [489..989]`), `ojIhseKdNqA` переведён в
+`waitlist` (`output/video_admission/admission_log.json`, 203 записи, активная
 очередь пуста).
+Декабрьская волна VideoHub v2 (`output/video_admission/PROBE_REPORT_2026-12-21.md`)
+полностью закрыта ранее: **10/10** роликов TOP-10 (`2026-12-22..25`) и
+**4/4** шортлистных среза Волны 2 (`2026-12-26`: `Lu8XtPFV2gw [32..626]`,
+`R8cxfWt8Kd0 [242..638]`, `p6ieQXvH-bw [110..892]`, `IHCIWeRd8HY [3110..3352]`),
+а старый осенний бэклог (24 ролика) и оставшиеся 13 роликов Волны 2 переведены в
+`waitlist`.
 Предыдущая декабрьская волна v1 (2026-12-20, 15/15: `8TEOTQ7R7q0`, `2YsMcM2tZTs`,
 `RjVoaps99AA`, `r2K2ZvJio7I`, `tPiEPzy2JKU`, `LIqWU3rOiE4`, `OQJICwScKtQ`,
 `YAv8iHnHH2E`, `9l8LCZBDaiE`, `D8ad_CocAEQ`, `ytnkkdI7Buk`, `X7Uw_cWBpzs`,

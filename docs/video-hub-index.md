@@ -103,6 +103,7 @@
 |---|---|---:|---|
 | `4j2T7V0sWM8` | Как создать AI трейлер с нуля: от идеи до монтажа в DaVinci Resolve (урок 209) | 87 | 2026-10-29 |
 | `ygOdahXSvvg` | Как нейросеть монтирует сама в DaVinci Resolve (урок 208) | 62 | 2026-09-10 |
+| `5JdMyYjejAg` | ТОП 10 Нейронок в Davinci Resolve Studio (урок 207) | 31 | 2026-07-25 |
 
 ## Yapper AI
 
@@ -131,4 +132,4 @@
 | `0d8pqU8JRrY` | How to Make 3D Animations With GPT 6 Astra (No Blender Needed) | 38 | 2026-09-19 |
 | `2b3Z4rW5VJc` | STOP Wasting Credits & Master Seedance 2.5 | 11 | 2026-08-21 |
 
-Итого: **67** видео, **2135** сегментов.
+Итого: **68** видео, **2166** сегментов.
